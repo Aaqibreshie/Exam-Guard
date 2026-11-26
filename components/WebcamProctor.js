@@ -6,6 +6,9 @@ import { VisionProctor } from '@/lib/vision-proctor';
 export default function WebcamProctor({ onViolation, isExamActive = true }) {
   const videoRef = useRef(null);
   const visionRef = useRef(null);
+  const onViolationRef = useRef(onViolation);
+  const lastPermissionAlertRef = useRef(0);
+
   const [proctorStatus, setProctorStatus] = useState({
     isActive: false,
     hasPermissionError: false,
@@ -17,6 +20,18 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
   const [hasCameraError, setHasCameraError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isRetrying, setIsRetrying] = useState(false);
+
+  useEffect(() => {
+    onViolationRef.current = onViolation;
+  }, [onViolation]);
+
+  const reportPermissionDenied = (msg) => {
+    const now = Date.now();
+    if (now - lastPermissionAlertRef.current > 12000) {
+      lastPermissionAlertRef.current = now;
+      onViolationRef.current?.('camera_permission_denied', msg || 'Camera permission denied or camera blocked.');
+    }
+  };
 
   const initWebcam = async () => {
     if (!videoRef.current) return;
@@ -38,15 +53,17 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
         }
       },
       onViolation: (type, details) => {
-        onViolation?.(type, details);
+        onViolationRef.current?.(type, details);
       }
     });
 
     visionRef.current = vision;
     const result = await vision.start(videoRef.current);
     if (!result?.success) {
+      const msg = result?.message || 'Camera permission denied or unavailable.';
       setHasCameraError(true);
-      setErrorMessage(result?.message || 'Camera permission required.');
+      setErrorMessage(msg);
+      reportPermissionDenied(msg);
     } else {
       setHasCameraError(false);
       setErrorMessage('');
@@ -63,10 +80,22 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
         visionRef.current.stop();
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isExamActive]);
 
+  // Periodically flag ongoing exam sessions while camera remains blocked/ungranted
+  useEffect(() => {
+    if (!isExamActive || !hasCameraError) return;
+
+    const retryWarningInterval = setInterval(() => {
+      reportPermissionDenied(errorMessage || 'Camera remains blocked or disabled during active exam.');
+    }, 15000);
+
+    return () => clearInterval(retryWarningInterval);
+  }, [isExamActive, hasCameraError, errorMessage]);
+
   const getStatusColor = () => {
-    if (!proctorStatus.isActive) return '#64748b';
+    if (!proctorStatus.isActive || hasCameraError || proctorStatus.isObstructed) return '#e11d48';
     if (proctorStatus.faceCount === 0 || proctorStatus.faceCount > 1) return '#e11d48';
     if (!proctorStatus.isFocused) return '#d97706';
     return '#059669';
@@ -78,7 +107,7 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
       borderRadius: '10px',
       overflow: 'hidden',
       background: '#f8fafc',
-      border: '1px solid #e2e8f0'
+      border: `1px solid ${hasCameraError || proctorStatus.isObstructed ? '#fecdd3' : '#e2e8f0'}`
     }}>
       {/* Video Viewport / Permission Error State */}
       <div style={{
@@ -117,7 +146,7 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
           }}>
             <span style={{ fontSize: '1.5rem' }}>📷</span>
             <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#fecdd3', lineHeight: 1.4 }}>
-              Camera Permission Denied
+              Camera Required (Flagged)
             </div>
             <button
               type="button"
@@ -147,14 +176,14 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
         background: '#ffffff',
         borderTop: '1px solid #eaecf0',
         fontWeight: 700,
-        color: hasCameraError ? '#e11d48' : getStatusColor()
+        color: getStatusColor()
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{
             width: '8px',
             height: '8px',
             borderRadius: '50%',
-            background: hasCameraError ? '#e11d48' : getStatusColor(),
+            background: getStatusColor(),
             display: 'inline-block'
           }} />
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '160px' }}>

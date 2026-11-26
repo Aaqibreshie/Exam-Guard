@@ -15,7 +15,9 @@ const SEVERE_EVENTS = new Set([
   'severe_head_turn_detected',
   'repeated_offscreen_glance',
   'sudden_movement_detected',
-  'sidecar_disconnected'
+  'sidecar_disconnected',
+  'camera_permission_denied',
+  'camera_obstructed'
 ]);
 
 export async function POST(request) {

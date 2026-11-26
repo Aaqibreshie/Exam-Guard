@@ -254,6 +254,8 @@ export default function ExamResultsPage({ params }) {
       case 'window_blur': return '🪟';
       case 'fullscreen_exit': return '🔲';
       case 'sidecar_disconnected': return '📱';
+      case 'camera_permission_denied': return '📷';
+      case 'camera_obstructed': return '🙈';
       default: return '⚠️';
     }
   };
@@ -261,7 +263,7 @@ export default function ExamResultsPage({ params }) {
   const getIntegrityScore = (cheatLogs = []) => {
     let score = 100;
     cheatLogs.forEach(log => {
-      if (log.event_type === 'multiple_faces_detected' || log.event_type === 'llm_burst_detected' || log.event_type === 'ai_paste_detected') {
+      if (log.event_type === 'multiple_faces_detected' || log.event_type === 'llm_burst_detected' || log.event_type === 'ai_paste_detected' || log.event_type === 'camera_permission_denied' || log.event_type === 'camera_obstructed') {
         score -= 25;
       } else if (log.event_type === 'severe_head_turn_detected' || log.event_type === 'repeated_offscreen_glance' || log.event_type === 'face_away_detected' || log.event_type === 'student_absent' || log.event_type === 'dual_monitor_detected') {
         score -= 15;

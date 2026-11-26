@@ -52,10 +52,24 @@ export default function TakeExamPage({ params }) {
   const lastSidecarHeartbeatRef = useRef(null);
   const lastSidecarViolationRef = useRef(0);
   const sidecarConnectedRef = useRef(false);
+  const warningCountRef = useRef(0);
 
   useEffect(() => {
     answersRef.current = answers;
   }, [answers]);
+
+  useEffect(() => {
+    warningCountRef.current = warningCount;
+  }, [warningCount]);
+
+  // Auto-dismiss the Proctor Security Notice toast after 5 seconds
+  useEffect(() => {
+    if (!showWarning) return;
+    const hideTimer = setTimeout(() => {
+      setShowWarning(false);
+    }, 5000);
+    return () => clearTimeout(hideTimer);
+  }, [showWarning, warningMessage]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -335,7 +349,7 @@ export default function TakeExamPage({ params }) {
     if (!submissionRef.current || isCompleted) return;
     const subId = submissionRef.current.id;
 
-    let newCount = warningCount + 1;
+    let newCount = warningCountRef.current + 1;
     try {
       const res = await fetch('/api/cheat-log', {
         method: 'POST',
@@ -357,6 +371,7 @@ export default function TakeExamPage({ params }) {
       console.error('Failed to log vision violation:', err);
     }
 
+    warningCountRef.current = newCount;
     setWarningCount(newCount);
     setShowWarning(true);
     setWarningMessage(`AI Proctor Flag: ${details}`);
@@ -1292,15 +1307,17 @@ export default function TakeExamPage({ params }) {
         {/* Proctor Sidebar & Question Navigator */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {/* Webcam AI Vision Stream */}
-          <div className="glass-card-static" style={{ padding: '16px', overflow: 'hidden' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }}></span>
-              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase' }}>
-                AI Vision Proctoring Active
-              </span>
+          {exam.require_webcam !== false && (
+            <div className="glass-card-static" style={{ padding: '16px', overflow: 'hidden' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }}></span>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase' }}>
+                  AI Vision Proctoring Active
+                </span>
+              </div>
+              <WebcamProctor onViolation={handleVisionViolation} />
             </div>
-            <WebcamProctor onViolation={handleVisionViolation} />
-          </div>
+          )}
 
           {/* Question Palette */}
           <div className="glass-card-static" style={{ padding: '20px' }}>
