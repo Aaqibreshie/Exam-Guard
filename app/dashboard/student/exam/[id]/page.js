@@ -49,6 +49,9 @@ export default function TakeExamPage({ params }) {
   const answersRef = useRef(answers);
   const lastSavedAnswersRef = useRef({});
   const autoSaveTimeoutRef = useRef(null);
+  const lastSidecarHeartbeatRef = useRef(null);
+  const lastSidecarViolationRef = useRef(0);
+  const sidecarConnectedRef = useRef(false);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -103,6 +106,10 @@ export default function TakeExamPage({ params }) {
       const subData = subRes.data;
       setExam(examData);
 
+      if (examData?.require_phone_sidecar && (!subData || subData.status === 'in_progress')) {
+        initSidecarListener(`${examId}--${user.id}`, examData);
+      }
+
       if (subData && examData) {
         setSubmission(subData);
         submissionRef.current = subData;
@@ -156,7 +163,9 @@ export default function TakeExamPage({ params }) {
           setTimeLeft(remainingSecs);
           setExamStarted(true);
           initAntiCheat(subData.id, examData.max_warnings, subData.warning_count || 0);
-          initSidecarListener(subData.id);
+          if (examData.require_phone_sidecar) {
+            initSidecarListener(`${examId}--${user.id}`, examData);
+          }
         }
       }
     };
@@ -164,20 +173,31 @@ export default function TakeExamPage({ params }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examId]);
 
-  // Realtime Sidecar Handshake Listener
-  const initSidecarListener = (subId) => {
-    const channel = supabase.channel(`proctor-sidecar-${subId}`);
-    channel
-      .on('broadcast', { event: 'sidecar_connected' }, () => {
+  // Realtime Sidecar Handshake & Heartbeat Listener
+  const initSidecarListener = (channelKey, examConfig = null) => {
+    if (sidecarChannelRef.current) return;
+
+    const markSidecarAlive = () => {
+      lastSidecarHeartbeatRef.current = Date.now();
+      if (!sidecarConnectedRef.current) {
+        sidecarConnectedRef.current = true;
         setSidecarConnected(true);
         setShowSidecarModal(false);
-      })
-      .on('broadcast', { event: 'sidecar_heartbeat' }, () => {
-        // live heartbeat from phone
-      })
+      }
+    };
+
+    const channel = supabase.channel(`proctor-sidecar-${channelKey}`);
+    channel
+      .on('broadcast', { event: 'sidecar_connected' }, markSidecarAlive)
+      .on('broadcast', { event: 'sidecar_heartbeat' }, markSidecarAlive)
+      .on('broadcast', { event: 'sidecar_frame' }, markSidecarAlive)
       .on('broadcast', { event: 'sidecar_disconnected' }, () => {
+        sidecarConnectedRef.current = false;
         setSidecarConnected(false);
-        if (exam?.require_phone_sidecar) {
+        const requireSidecar = examConfig?.require_phone_sidecar || exam?.require_phone_sidecar;
+        const now = Date.now();
+        if (requireSidecar && submissionRef.current && !isCompleted && (now - lastSidecarViolationRef.current > 20000)) {
+          lastSidecarViolationRef.current = now;
           handleVisionViolation('sidecar_disconnected', 'Mobile phone camera sidecar disconnected.');
         }
       })
@@ -185,6 +205,37 @@ export default function TakeExamPage({ params }) {
 
     sidecarChannelRef.current = channel;
   };
+
+  // Watchdog: enforce lastHeartbeatAt freshness during active exam when sidecar is required
+  useEffect(() => {
+    if (!examStarted || isCompleted || !exam?.require_phone_sidecar) return;
+
+    const startedWatchAt = Date.now();
+    const watchdogInterval = setInterval(() => {
+      const now = Date.now();
+      const lastBeat = lastSidecarHeartbeatRef.current;
+      const neverConnectedPastGrace = !lastBeat && (now - startedWatchAt > 15000);
+      const heartbeatTimedOut = Boolean(lastBeat && (now - lastBeat > 12000));
+
+      if (neverConnectedPastGrace || heartbeatTimedOut) {
+        sidecarConnectedRef.current = false;
+        setSidecarConnected(false);
+
+        if (now - lastSidecarViolationRef.current > 20000) {
+          lastSidecarViolationRef.current = now;
+          handleVisionViolation(
+            'sidecar_disconnected',
+            heartbeatTimedOut
+              ? 'Mobile phone sidecar heartbeat timed out (>12s without signal).'
+              : 'Required mobile phone sidecar is not connected.'
+          );
+        }
+      }
+    }, 4000);
+
+    return () => clearInterval(watchdogInterval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examStarted, isCompleted, exam?.require_phone_sidecar]);
 
   useEffect(() => {
     let timer;
@@ -361,7 +412,9 @@ export default function TakeExamPage({ params }) {
       setExamStarted(true);
 
       initAntiCheat(subData.id, exam.max_warnings, subData.warning_count || 0);
-      initSidecarListener(subData.id);
+      if (exam.require_phone_sidecar && user?.id) {
+        initSidecarListener(`${examId}--${user.id}`, exam);
+      }
     } catch (err) {
       console.error('Failed to start exam:', err);
       setStartError(err.message || 'Failed to start exam.');
@@ -877,7 +930,7 @@ export default function TakeExamPage({ params }) {
 
   // Render Pre-Exam Start Screen
   if (!examStarted) {
-    const sidecarUrl = `${originUrl}/proctor/sidecar/${submission?.id || user?.id}`;
+    const sidecarUrl = `${originUrl}/proctor/sidecar/${examId}--${user?.id}`;
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(sidecarUrl)}`;
 
     return (
@@ -1036,7 +1089,26 @@ export default function TakeExamPage({ params }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+          {exam.require_phone_sidecar && (
+            <button
+              type="button"
+              onClick={() => setShowSidecarModal(true)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '20px',
+                background: sidecarConnected ? '#ecfdf5' : '#fff1f2',
+                border: `1px solid ${sidecarConnected ? '#a7f3d0' : '#fecdd3'}`,
+                color: sidecarConnected ? '#059669' : '#e11d48',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              {sidecarConnected ? '📱 Sidecar Live' : '📱 Pair Phone Sidecar'}
+            </button>
+          )}
+
           {/* Security Counter */}
           <div style={{
             padding: '6px 12px',
@@ -1339,6 +1411,44 @@ export default function TakeExamPage({ params }) {
         isError={alertConfig.isError}
         onClose={() => setAlertConfig(prev => ({ ...prev, isOpen: false }))}
       />
+
+      {showSidecarModal && exam?.require_phone_sidecar && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(15, 23, 42, 0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999
+          }}
+        >
+          <div className="glass-card-static" style={{ padding: '28px', maxWidth: '380px', width: '90%', textAlign: 'center' }}>
+            <h3 style={{ margin: '0 0 8px 0', fontSize: '1.15rem', fontWeight: 700 }}>📱 Pair Phone Sidecar</h3>
+            <p style={{ fontSize: '0.85rem', color: '#475569', marginBottom: '16px' }}>
+              Scan this QR code with your mobile camera to keep the required desk-angle stream active.
+            </p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`${originUrl}/proctor/sidecar/${examId}--${user?.id}`)}`}
+              alt="Scan to pair mobile sidecar"
+              style={{ width: '160px', height: '160px', margin: '0 auto 14px auto', display: 'block', borderRadius: '8px', border: '1px solid #e2e8f0', padding: '6px', background: '#fff' }}
+            />
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: sidecarConnected ? '#059669' : '#d97706', marginBottom: '16px' }}>
+              {sidecarConnected ? '✅ Connected!' : '⏳ Waiting for phone connection...'}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSidecarModal(false)}
+              className="btn btn-ghost btn-sm"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

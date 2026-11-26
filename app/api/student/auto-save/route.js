@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient } from '@/lib/server-auth';
+import { saveAnswerBatch } from '@/lib/answer-persistence';
 
 export async function POST(request) {
   try {
@@ -34,44 +35,15 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Exam already submitted' }, { status: 400 });
     }
 
-    // Fetch existing answers to safely separate updates and inserts
-    const { data: existingAnswers } = await adminSupabase
-      .from('answers')
-      .select('id, question_id')
-      .eq('submission_id', submission_id);
+    const rows = Object.entries(answers)
+      .filter(([, val]) => val !== undefined && val !== null)
+      .map(([question_id, student_answer]) => ({
+        submission_id,
+        question_id,
+        student_answer: String(student_answer)
+      }));
 
-    const existingMap = new Map();
-    if (existingAnswers) {
-      existingAnswers.forEach(ans => existingMap.set(ans.question_id, ans.id));
-    }
-
-    const toUpdate = [];
-    const toInsert = [];
-
-    for (const [question_id, student_answer] of Object.entries(answers)) {
-      if (student_answer === undefined || student_answer === null) continue;
-      const existingId = existingMap.get(question_id);
-      if (existingId) {
-        toUpdate.push({ id: existingId, student_answer: String(student_answer) });
-      } else {
-        toInsert.push({
-          submission_id,
-          question_id,
-          student_answer: String(student_answer)
-        });
-      }
-    }
-
-    const promises = [];
-    if (toInsert.length > 0) {
-      promises.push(adminSupabase.from('answers').insert(toInsert));
-    }
-    for (const item of toUpdate) {
-      promises.push(
-        adminSupabase.from('answers').update({ student_answer: item.student_answer }).eq('id', item.id)
-      );
-    }
-    await Promise.all(promises);
+    await saveAnswerBatch(adminSupabase, submission_id, rows, ['student_answer']);
 
     return NextResponse.json({ success: true, timestamp: new Date().toISOString() });
   } catch (error) {

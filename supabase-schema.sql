@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users ON DELETE CASCADE,
   full_name TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('teacher', 'student', 'admin')),
-  subject TEXT CHECK (subject IN ('mern', 'git')),
+  subject TEXT,
   batch TEXT DEFAULT 'Batch 1 (Morning)',
   avatar_url TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.exams (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   title TEXT NOT NULL,
   description TEXT,
-  subject TEXT NOT NULL CHECK (subject IN ('mern', 'git')),
+  subject TEXT NOT NULL DEFAULT 'General',
   duration_minutes INTEGER NOT NULL DEFAULT 60,
   total_marks INTEGER NOT NULL DEFAULT 0,
   created_by UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -96,7 +96,8 @@ CREATE TABLE IF NOT EXISTS public.answers (
   question_id UUID REFERENCES public.questions(id) ON DELETE CASCADE,
   student_answer TEXT,
   is_correct BOOLEAN,
-  points_earned INTEGER DEFAULT 0
+  points_earned INTEGER DEFAULT 0,
+  UNIQUE(submission_id, question_id)
 );
 
 -- 7. Cheat logs table
@@ -362,3 +363,46 @@ CREATE TABLE IF NOT EXISTS public.otp_verifications (
 
 ALTER TABLE public.otp_verifications ENABLE ROW LEVEL SECURITY;
 -- Intentionally no public RLS policies: accessed only by server service role.
+
+-- ============================================
+-- 11. Migrations for Existing Databases (Idempotent)
+-- ============================================
+-- Relax hardcoded ('mern', 'git') subject constraints for multi-subject exams
+ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_subject_check;
+ALTER TABLE public.exams DROP CONSTRAINT IF EXISTS exams_subject_check;
+
+-- Deduplicate any historical duplicate answers and enforce UNIQUE (submission_id, question_id)
+DELETE FROM public.answers a
+USING public.answers b
+WHERE a.ctid < b.ctid
+  AND a.submission_id = b.submission_id
+  AND a.question_id = b.question_id;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'answers_submission_question_unique'
+  ) THEN
+    ALTER TABLE public.answers
+      ADD CONSTRAINT answers_submission_question_unique UNIQUE (submission_id, question_id);
+  END IF;
+END $$;
+
+-- Enable Supabase Realtime Postgres Changes for live teacher monitoring
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.submissions;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.cheat_logs;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.answers;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;

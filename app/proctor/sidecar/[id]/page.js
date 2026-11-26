@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, use } from 'react';
 import { createClient } from '@/lib/supabase/client';
 
 export default function MobileSidecarPage({ params }) {
-  const { id: submissionId } = use(params);
+  const { id: sessionId } = use(params);
   const supabase = createClient();
 
   const videoRef = useRef(null);
@@ -15,42 +15,89 @@ export default function MobileSidecarPage({ params }) {
   const [connected, setConnected] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [facingMode, setFacingMode] = useState('environment'); // Default to rear camera for desk view
+  const [snapshotsSent, setSnapshotsSent] = useState(0);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    // 1. Join Supabase Realtime Channel for this submission
-    const channel = supabase.channel(`proctor-sidecar-${submissionId}`);
+  const captureAndBroadcastFrame = () => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const channel = channelRef.current;
+    if (!video || !canvas || !channel || video.readyState < 2) return;
 
-    channel
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          setConnected(true);
-          channel.send({
-            type: 'broadcast',
-            event: 'sidecar_connected',
-            payload: { timestamp: Date.now() }
-          });
+    try {
+      canvas.width = 240;
+      canvas.height = 180;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const image = canvas.toDataURL('image/jpeg', 0.45);
+
+      channel.send({
+        type: 'broadcast',
+        event: 'sidecar_frame',
+        payload: {
+          timestamp: Date.now(),
+          image
         }
       });
+      setSnapshotsSent(prev => prev + 1);
+    } catch (frameErr) {
+      console.warn('Could not capture sidecar snapshot:', frameErr);
+    }
+  };
+
+  useEffect(() => {
+    const channel = supabase.channel(`proctor-sidecar-${sessionId}`);
+    let mounted = true;
+
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED' && mounted) {
+        setConnected(true);
+        channel.send({
+          type: 'broadcast',
+          event: 'sidecar_connected',
+          payload: { timestamp: Date.now() }
+        });
+        setTimeout(() => {
+          if (mounted) captureAndBroadcastFrame();
+        }, 800);
+      }
+    });
 
     channelRef.current = channel;
-
-    // 2. Start Mobile Camera
     startCamera(facingMode);
 
-    // 3. Heartbeat loop (every 3 seconds)
+    // Heartbeat every 3s for student watchdog
     const heartbeatInterval = setInterval(() => {
       if (channelRef.current) {
         channelRef.current.send({
           type: 'broadcast',
           event: 'sidecar_heartbeat',
-          payload: { timestamp: Date.now(), batteryLevel: 100 }
+          payload: { timestamp: Date.now() }
         });
       }
     }, 3000);
 
+    // Periodic low-res JPEG desk snapshot every 5s for live teacher inspection
+    const frameInterval = setInterval(() => {
+      captureAndBroadcastFrame();
+    }, 5000);
+
+    const handlePageHide = () => {
+      if (channelRef.current) {
+        channelRef.current.send({
+          type: 'broadcast',
+          event: 'sidecar_disconnected',
+          payload: { timestamp: Date.now() }
+        });
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
     return () => {
+      mounted = false;
       clearInterval(heartbeatInterval);
+      clearInterval(frameInterval);
+      window.removeEventListener('pagehide', handlePageHide);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
       }
@@ -63,10 +110,12 @@ export default function MobileSidecarPage({ params }) {
         supabase.removeChannel(channelRef.current);
       }
     };
-  }, [submissionId, facingMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, facingMode]);
 
   async function startCamera(mode) {
     try {
+      setError(null);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
       }
@@ -90,7 +139,7 @@ export default function MobileSidecarPage({ params }) {
       console.error('Camera access error:', err);
       setError(`Camera error: ${err.message}. Please allow camera permissions in your mobile browser.`);
     }
-  };
+  }
 
   const toggleCamera = () => {
     const nextMode = facingMode === 'environment' ? 'user' : 'environment';
@@ -106,6 +155,8 @@ export default function MobileSidecarPage({ params }) {
       flexDirection: 'column',
       fontFamily: 'sans-serif'
     }}>
+      <canvas ref={canvasRef} style={{ display: 'none' }} />
+
       {/* Header */}
       <div style={{
         padding: '16px 20px',
@@ -121,7 +172,7 @@ export default function MobileSidecarPage({ params }) {
           <div>
             <h1 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>ExamGuard Sidecar</h1>
             <span style={{ fontSize: '0.75rem', color: connected ? '#34d399' : '#fb7185' }}>
-              {connected ? '● Paired with Desktop' : '○ Connecting to Session...'}
+              {connected ? `● Paired • ${snapshotsSent} desk frame${snapshotsSent === 1 ? '' : 's'} synced` : '○ Connecting to Session...'}
             </span>
           </div>
         </div>
@@ -200,10 +251,7 @@ export default function MobileSidecarPage({ params }) {
             📐 Position your phone on your side so your <strong>desk, keyboard, and hands</strong> are visible.
           </div>
 
-          <div style={{
-            display: 'flex',
-            justifyContent: 'center'
-          }}>
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
             <span style={{
               background: cameraActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(244, 63, 94, 0.2)',
               border: `1px solid ${cameraActive ? '#34d399' : '#fb7185'}`,
@@ -225,7 +273,7 @@ export default function MobileSidecarPage({ params }) {
         background: 'rgba(15, 23, 42, 0.95)',
         borderTop: '1px solid rgba(255, 255, 255, 0.1)',
         fontSize: '0.8rem',
-        color: 'var(--text-secondary)',
+        color: '#94a3b8',
         textAlign: 'center'
       }}>
         Keep this screen open and active throughout your examination.

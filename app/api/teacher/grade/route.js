@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { saveAnswerBatch } from '@/lib/answer-persistence';
 
 export async function POST(request) {
   try {
@@ -51,60 +52,22 @@ export async function POST(request) {
     let totalScore = 0;
     let totalPossible = 0;
 
-    // Fetch all existing answers for this submission in a single query
-    const { data: existingAnswers } = await adminSupabase
-      .from('answers')
-      .select('id, question_id')
-      .eq('submission_id', submission_id);
-
-    const existingMap = new Map();
-    if (existingAnswers) {
-      existingAnswers.forEach(ans => existingMap.set(ans.question_id, ans.id));
-    }
-
-    // Safely update existing answers and insert missing ones
-    const toUpdate = [];
-    const toInsert = [];
-
-    for (const q of breakdown) {
+    const rows = breakdown.map((q) => {
       const maxPts = Math.max(1, parseInt(q.points, 10) || 1);
       const earned = Math.max(0, Math.min(maxPts, Number(q.points_earned) || 0));
       totalPossible += maxPts;
       totalScore += earned;
 
-      const existingId = existingMap.get(q.id);
-      if (existingId) {
-        toUpdate.push({
-          id: existingId,
-          is_correct: q.is_correct,
-          points_earned: earned
-        });
-      } else {
-        toInsert.push({
-          submission_id,
-          question_id: q.id,
-          student_answer: q.student_answer || '',
-          is_correct: q.is_correct,
-          points_earned: earned
-        });
-      }
-    }
+      return {
+        submission_id,
+        question_id: q.id,
+        student_answer: q.student_answer || '',
+        is_correct: q.is_correct,
+        points_earned: earned
+      };
+    });
 
-    const promises = [];
-    if (toInsert.length > 0) {
-      promises.push(adminSupabase.from('answers').insert(toInsert));
-    }
-    for (const item of toUpdate) {
-      promises.push(
-        adminSupabase.from('answers').update({
-          is_correct: item.is_correct,
-          points_earned: item.points_earned
-        }).eq('id', item.id)
-      );
-    }
-    const results = await Promise.all(promises);
-    const dbFailure = results.find(r => r && r.error);
-    if (dbFailure?.error) throw dbFailure.error;
+    await saveAnswerBatch(adminSupabase, submission_id, rows, ['is_correct', 'points_earned']);
 
     const percentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 0;
 

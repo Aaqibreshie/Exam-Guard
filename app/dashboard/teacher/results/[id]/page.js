@@ -1,22 +1,212 @@
 'use client';
 
-import React, { useState, useEffect, use, Fragment } from 'react';
+import React, { useState, useEffect, useRef, use, Fragment } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getSubjectStyling } from '@/lib/subject-helpers';
 import Link from 'next/link';
 import TeacherGrader from '@/components/TeacherGrader';
 
+function LiveSidecarPreview({ examId, studentId }) {
+  const supabase = createClient();
+  const [frameUrl, setFrameUrl] = useState(null);
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [status, setStatus] = useState('listening'); // 'listening' | 'connected' | 'disconnected'
+
+  useEffect(() => {
+    const channel = supabase.channel(`proctor-sidecar-${examId}--${studentId}`);
+    channel
+      .on('broadcast', { event: 'sidecar_connected' }, () => {
+        setStatus('connected');
+      })
+      .on('broadcast', { event: 'sidecar_heartbeat' }, () => {
+        setStatus('connected');
+      })
+      .on('broadcast', { event: 'sidecar_frame' }, ({ payload }) => {
+        if (payload?.image) {
+          setFrameUrl(payload.image);
+          setLastUpdated(payload.timestamp || Date.now());
+          setStatus('connected');
+        }
+      })
+      .on('broadcast', { event: 'sidecar_disconnected' }, () => {
+        setStatus('disconnected');
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examId, studentId]);
+
+  return (
+    <div style={{
+      marginBottom: '20px',
+      padding: '14px 16px',
+      background: '#0f172a',
+      borderRadius: '10px',
+      border: '1px solid #1e293b',
+      color: '#ffffff',
+      display: 'flex',
+      alignItems: 'center',
+      gap: '16px',
+      flexWrap: 'wrap'
+    }}>
+      <div style={{
+        width: '180px',
+        height: '135px',
+        borderRadius: '8px',
+        background: '#020617',
+        border: '1px solid #334155',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        flexShrink: 0
+      }}>
+        {frameUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={frameUrl}
+            alt="Live mobile desk proctor snapshot"
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        ) : (
+          <span style={{ fontSize: '0.75rem', color: '#64748b', textAlign: 'center', padding: '8px' }}>
+            {status === 'disconnected' ? 'Sidecar offline' : 'Waiting for phone snapshot...'}
+          </span>
+        )}
+      </div>
+
+      <div>
+        <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span>📱 Mobile Sidecar Desk View</span>
+          <span style={{
+            fontSize: '0.72rem',
+            padding: '2px 8px',
+            borderRadius: '12px',
+            background: status === 'connected' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)',
+            color: status === 'connected' ? '#34d399' : '#fbbf24'
+          }}>
+            {status === 'connected' ? '● Live Stream' : status === 'disconnected' ? '○ Disconnected' : '◌ Standby'}
+          </span>
+        </div>
+        <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8' }}>
+          Periodic low-res JPEG desk snapshots broadcast from the student&apos;s paired phone camera.
+        </p>
+        {lastUpdated && (
+          <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '6px', fontFamily: 'monospace' }}>
+            Last frame: {new Date(lastUpdated).toLocaleTimeString()}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function ExamResultsPage({ params }) {
   const { id } = use(params);
   const supabase = createClient();
-  
+
   const [exam, setExam] = useState(null);
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandedSubId, setExpandedSubId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'in_progress' | 'submitted' | 'expelled'
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [liveAlert, setLiveAlert] = useState(null);
+
+  const submissionsRef = useRef([]);
+  useEffect(() => {
+    submissionsRef.current = submissions;
+  }, [submissions]);
 
   useEffect(() => {
     fetchResults();
+
+    // Real-time Postgres Changes subscription for submissions & cheat_logs
+    const channel = supabase
+      .channel(`teacher-live-monitor-${id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'submissions',
+          filter: `exam_id=eq.${id}`
+        },
+        async (payload) => {
+          if (payload.eventType === 'INSERT' && payload.new) {
+            const newSub = payload.new;
+            const { data: studentProfile } = await supabase
+              .from('profiles')
+              .select('full_name, batch')
+              .eq('id', newSub.student_id)
+              .single();
+
+            setSubmissions(prev => {
+              if (prev.some(s => s.id === newSub.id)) return prev;
+              return [
+                {
+                  ...newSub,
+                  student: studentProfile || { full_name: 'Candidate', batch: 'Batch 1 (Morning)' },
+                  cheat_logs: []
+                },
+                ...prev
+              ];
+            });
+          } else if (payload.eventType === 'UPDATE' && payload.new) {
+            const updated = payload.new;
+            setSubmissions(prev =>
+              prev.map(s => (s.id === updated.id ? { ...s, ...updated } : s))
+            );
+          } else if (payload.eventType === 'DELETE' && payload.old) {
+            setSubmissions(prev => prev.filter(s => s.id !== payload.old.id));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'cheat_logs'
+        },
+        (payload) => {
+          const newLog = payload.new;
+          if (!newLog?.submission_id) return;
+
+          const matchedSub = submissionsRef.current.find(s => s.id === newLog.submission_id);
+          if (!matchedSub) return;
+
+          setSubmissions(prev =>
+            prev.map(sub => {
+              if (sub.id !== newLog.submission_id) return sub;
+              const existingLogs = sub.cheat_logs || [];
+              if (existingLogs.some(l => l.id === newLog.id)) return sub;
+              return {
+                ...sub,
+                cheat_logs: [newLog, ...existingLogs]
+              };
+            })
+          );
+
+          setLiveAlert({
+            studentName: matchedSub.student?.full_name || 'Candidate',
+            eventType: newLog.event_type,
+            details: newLog.details,
+            timestamp: newLog.created_at || new Date().toISOString()
+          });
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeConnected(status === 'SUBSCRIBED');
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   async function fetchResults() {
@@ -26,7 +216,7 @@ export default function ExamResultsPage({ params }) {
         .select('*')
         .eq('id', id)
         .single();
-        
+
       if (examError) throw examError;
       setExam(examData);
 
@@ -38,17 +228,16 @@ export default function ExamResultsPage({ params }) {
           cheat_logs(*)
         `)
         .eq('exam_id', id)
-        .order('submitted_at', { ascending: false });
-        
+        .order('started_at', { ascending: false });
+
       if (subsError) throw subsError;
       setSubmissions(subsData || []);
-
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const getLogIcon = (type) => {
     switch (type) {
@@ -104,47 +293,123 @@ export default function ExamResultsPage({ params }) {
   }
 
   const totalSubs = submissions.length;
-  const avgScore = totalSubs > 0 
-    ? Math.round(submissions.reduce((acc, sub) => acc + (sub.percentage || 0), 0) / totalSubs)
+  const activeCount = submissions.filter(s => s.status === 'in_progress').length;
+  const completedSubs = submissions.filter(s => s.status !== 'in_progress');
+  const avgScore = completedSubs.length > 0
+    ? Math.round(completedSubs.reduce((acc, sub) => acc + (sub.percentage || 0), 0) / completedSubs.length)
     : 0;
-
   const totalViolations = submissions.reduce((acc, sub) => acc + (sub.cheat_logs?.length || 0), 0);
+
+  const filteredSubmissions = submissions.filter(sub => {
+    if (statusFilter === 'all') return true;
+    return sub.status === statusFilter;
+  });
 
   return (
     <div className="dashboard-container" style={{ maxWidth: '1140px' }}>
-      <div style={{ marginBottom: '24px' }}>
-        <Link href={`/dashboard/teacher/exam/${id}`} className="btn btn-ghost" style={{ 
-            display: 'inline-flex', alignItems: 'center', gap: '8px', 
-            padding: '8px 16px', borderRadius: '8px', 
-            border: '1px solid #e2e8f0', color: '#64748b', 
-            fontWeight: 600, fontSize: '0.9rem',
-            background: '#ffffff', boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
-          }}>
+      <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+        <Link href={`/dashboard/teacher/exam/${id}`} className="btn btn-ghost" style={{
+          display: 'inline-flex', alignItems: 'center', gap: '8px',
+          padding: '8px 16px', borderRadius: '8px',
+          border: '1px solid #e2e8f0', color: '#64748b',
+          fontWeight: 600, fontSize: '0.9rem',
+          background: '#ffffff', boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
+        }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
           Back to Exam Paper & Candidate Settings
         </Link>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '5px 12px',
+            borderRadius: '20px',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+            background: realtimeConnected ? '#ecfdf5' : '#f8fafc',
+            color: realtimeConnected ? '#059669' : '#64748b',
+            border: `1px solid ${realtimeConnected ? '#a7f3d0' : '#e2e8f0'}`
+          }}>
+            <span style={{
+              width: '8px',
+              height: '8px',
+              borderRadius: '50%',
+              background: realtimeConnected ? '#10b981' : '#94a3b8'
+            }} />
+            {realtimeConnected ? 'LIVE REALTIME MONITOR' : 'Connecting Realtime...'}
+          </span>
+
+          <button
+            type="button"
+            onClick={fetchResults}
+            className="btn btn-ghost btn-sm"
+            style={{ border: '1px solid #e2e8f0', background: '#ffffff' }}
+          >
+            ↻ Sync
+          </button>
+        </div>
       </div>
+
+      {/* Live Proctor Alert Banner */}
+      {liveAlert && (
+        <div style={{
+          marginBottom: '20px',
+          padding: '14px 18px',
+          borderRadius: '12px',
+          background: '#fff1f2',
+          border: '1px solid #fecdd3',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '12px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span style={{ fontSize: '1.25rem' }}>{getLogIcon(liveAlert.eventType)}</span>
+            <div>
+              <strong style={{ color: '#be123c', fontSize: '0.9rem' }}>
+                Live Violation: {liveAlert.studentName} — {liveAlert.eventType.replace(/_/g, ' ')}
+              </strong>
+              <p style={{ margin: 0, color: '#9f1239', fontSize: '0.8rem' }}>{liveAlert.details}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLiveAlert(null)}
+            style={{ background: 'none', border: 'none', color: '#9f1239', cursor: 'pointer', fontWeight: 700 }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Header & Stats Banner */}
       <div className="glass-card-static" style={{ padding: '32px', marginBottom: '32px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '20px' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-              <span className="badge-subject" style={{background: getSubjectStyling(exam.subject).bg, color: getSubjectStyling(exam.subject).color, borderColor: getSubjectStyling(exam.subject).border}}>{getSubjectStyling(exam.subject).label}</span>
-              <span className="badge-status badge-published"><><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top", marginTop:"2px"}}><circle cx="12" cy="12" r="10"></circle></svg> AI Proctor Monitored</></span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', flexWrap: 'wrap' }}>
+              <span className="badge-subject" style={{ background: getSubjectStyling(exam.subject).bg, color: getSubjectStyling(exam.subject).color, borderColor: getSubjectStyling(exam.subject).border }}>{getSubjectStyling(exam.subject).label}</span>
+              <span className="badge-status badge-published">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px', display: 'inline-block', verticalAlign: 'text-top', marginTop: '2px' }}><circle cx="12" cy="12" r="10"></circle></svg> AI Proctor Monitored
+              </span>
               {exam.require_phone_sidecar && (
                 <span style={{ fontSize: '0.75rem', padding: '3px 8px', borderRadius: '12px', background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0', fontWeight: 600 }}>
-                  <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top", marginTop:"1px"}}><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg> Dual-Angle Sidecar Enforced</>
+                  📱 Dual-Angle Sidecar Enforced
                 </span>
               )}
             </div>
             <h1 style={{ fontSize: '1.85rem', fontWeight: 800, color: '#0f172a' }}>{exam.title?.replace(/^\[.*?\]\s*/i, '')}</h1>
             <p style={{ color: '#475569', fontSize: '0.9rem', marginTop: '4px' }}>
-              Comprehensive performance evaluation and multi-sensor integrity audit
+              Live candidate tracking, performance evaluation, and multi-sensor integrity audit
             </p>
           </div>
 
           <div style={{ display: 'flex', gap: '28px', flexWrap: 'wrap' }}>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Active Now</div>
+              <div style={{ fontSize: '1.75rem', fontWeight: 800, color: activeCount > 0 ? '#2563eb' : '#64748b' }}>{activeCount}</div>
+            </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Candidates</div>
               <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a' }}>{totalSubs}</div>
@@ -163,14 +428,33 @@ export default function ExamResultsPage({ params }) {
 
       {/* Results Table */}
       <div className="glass-card-static" style={{ padding: '24px', overflowX: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
               Candidate Performance & AI Proctor Timeline
             </h2>
             <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
-              Click any candidate row to inspect their full chronological integrity audit
+              Click any candidate row to inspect live answers, sidecar feed, and chronological integrity audit
             </span>
+          </div>
+
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {[
+              { id: 'all', label: `All (${totalSubs})` },
+              { id: 'in_progress', label: `Live (${activeCount})` },
+              { id: 'submitted', label: `Submitted (${submissions.filter(s => s.status === 'submitted').length})` },
+              { id: 'expelled', label: `Expelled (${submissions.filter(s => s.status === 'expelled').length})` }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`btn btn-sm ${statusFilter === tab.id ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ borderRadius: '20px', fontSize: '0.78rem' }}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -187,30 +471,31 @@ export default function ExamResultsPage({ params }) {
             </tr>
           </thead>
           <tbody>
-            {submissions.length === 0 ? (
+            {filteredSubmissions.length === 0 ? (
               <tr>
                 <td colSpan="7" style={{ padding: '50px', textAlign: 'center', color: '#64748b' }}>
-                  <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'center' }}><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"/></svg></div>
-                  No candidates have submitted this examination yet.
+                  <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'center' }}><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z" /><path d="M14 3v5h5M16 13H8M16 17H8M10 9H8" /></svg></div>
+                  No candidates match this filter yet.
                 </td>
               </tr>
             ) : (
-              submissions.map(sub => {
+              filteredSubmissions.map(sub => {
+                const isInProgress = sub.status === 'in_progress';
                 const isExpelled = sub.status === 'expelled';
-                const isPassed = sub.percentage >= 50;
+                const isPassed = (sub.percentage || 0) >= 50;
                 const isExpanded = expandedSubId === sub.id;
                 const logs = sub.cheat_logs || [];
                 const integrityScore = getIntegrityScore(logs);
 
                 return (
                   <Fragment key={sub.id}>
-                    <tr 
+                    <tr
                       onClick={() => setExpandedSubId(isExpanded ? null : sub.id)}
-                      style={{ 
-                        borderBottom: '1px solid #eaecf0', 
+                      style={{
+                        borderBottom: '1px solid #eaecf0',
                         cursor: 'pointer',
                         background: isExpanded ? '#f8fafc' : 'transparent',
-                        transition: 'background 0.15s' 
+                        transition: 'background 0.15s'
                       }}
                     >
                       <td style={{ padding: '16px' }}>
@@ -223,31 +508,35 @@ export default function ExamResultsPage({ params }) {
                       </td>
 
                       <td style={{ padding: '16px', color: '#475569', fontWeight: 600 }}>
-                        {sub.score} / {sub.total_possible}
+                        {isInProgress ? 'In Progress' : `${sub.score} / ${sub.total_possible}`}
                       </td>
 
                       <td style={{ padding: '16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <strong style={{ color: isExpelled ? '#e11d48' : (isPassed ? '#059669' : '#d97706') }}>
-                            {sub.percentage}%
-                          </strong>
-                          <div style={{ width: '50px', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '9999px', overflow: 'hidden' }}>
-                            <div style={{ 
-                              width: `${Math.min(100, sub.percentage || 0)}%`, 
-                              height: '100%', 
-                              backgroundColor: isExpelled ? '#e11d48' : (isPassed ? '#059669' : '#d97706') 
-                            }} />
+                        {isInProgress ? (
+                          <span style={{ fontSize: '0.8rem', color: '#64748b', fontStyle: 'italic' }}>Pending</span>
+                        ) : (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <strong style={{ color: isExpelled ? '#e11d48' : (isPassed ? '#059669' : '#d97706') }}>
+                              {sub.percentage}%
+                            </strong>
+                            <div style={{ width: '50px', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '9999px', overflow: 'hidden' }}>
+                              <div style={{
+                                width: `${Math.min(100, sub.percentage || 0)}%`,
+                                height: '100%',
+                                backgroundColor: isExpelled ? '#e11d48' : (isPassed ? '#059669' : '#d97706')
+                              }} />
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </td>
 
                       <td style={{ padding: '16px' }}>
                         <span className={`badge-status ${isExpelled ? 'badge-draft' : 'badge-published'}`} style={{
-                          background: isExpelled ? '#fff1f2' : '#ecfdf5',
-                          color: isExpelled ? '#e11d48' : '#059669',
-                          borderColor: isExpelled ? '#fecdd3' : '#a7f3d0'
+                          background: isExpelled ? '#fff1f2' : isInProgress ? '#eff6ff' : '#ecfdf5',
+                          color: isExpelled ? '#e11d48' : isInProgress ? '#2563eb' : '#059669',
+                          borderColor: isExpelled ? '#fecdd3' : isInProgress ? '#bfdbfe' : '#a7f3d0'
                         }}>
-                          {isExpelled ? <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top", marginTop:"2px"}}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg> Expelled</> : <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top", marginTop:"2px"}}><polyline points="20 6 9 17 4 12"></polyline></svg> Verified</>}
+                          {isExpelled ? '✗ Expelled' : isInProgress ? '● Live Now' : '✓ Verified'}
                         </span>
                       </td>
 
@@ -261,15 +550,15 @@ export default function ExamResultsPage({ params }) {
                           color: integrityScore >= 80 ? '#059669' : integrityScore >= 50 ? '#d97706' : '#e11d48',
                           border: `1px solid ${integrityScore >= 80 ? '#a7f3d0' : integrityScore >= 50 ? '#fde68a' : '#fecdd3'}`
                         }}>
-                          <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top", marginTop:"2px"}}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg> {integrityScore}%</>
+                          🛡️ {integrityScore}%
                         </span>
                       </td>
 
                       <td style={{ padding: '16px' }}>
-                        <span style={{ 
+                        <span style={{
                           fontWeight: 600,
                           fontSize: '0.85rem',
-                          color: logs.length > 0 ? '#e11d48' : '#64748b' 
+                          color: logs.length > 0 ? '#e11d48' : '#64748b'
                         }}>
                           {logs.length} Flag{logs.length === 1 ? '' : 's'}
                         </span>
@@ -277,22 +566,26 @@ export default function ExamResultsPage({ params }) {
 
                       <td style={{ padding: '16px' }}>
                         <button
-    type="button"
-    className="btn btn-ghost"
-    style={{ fontSize: '0.8rem', padding: '6px 12px', borderRadius: '6px', border: '1px solid #e2e8f0', background: isExpanded ? '#f1f5f9' : '#ffffff', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}
-  >
-    {isExpanded ? <><span style={{marginRight: "2px"}}>Hide Logs</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{display:"inline-block"}}><polyline points="18 15 12 9 6 15"></polyline></svg></> : <><span style={{marginRight: "2px"}}>Audit Logs</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{display:"inline-block"}}><polyline points="6 9 12 15 18 9"></polyline></svg></>}
-  </button>
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ fontSize: '0.8rem', padding: '6px 12px', borderRadius: '6px', border: '1px solid #e2e8f0', background: isExpanded ? '#f1f5f9' : '#ffffff', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}
+                        >
+                          {isExpanded ? 'Hide Details ▲' : 'Inspect ▼'}
+                        </button>
                       </td>
                     </tr>
 
-                    {/* Expandable Proctor Timeline Drawer */}
+                    {/* Expandable Proctor Timeline + Live Sidecar + Live Grader Drawer */}
                     {isExpanded && (
                       <tr>
                         <td colSpan="7" style={{ padding: '20px 24px', background: '#f8fafc', borderBottom: '1px solid #eaecf0' }}>
+                          {exam.require_phone_sidecar && isInProgress && (
+                            <LiveSidecarPreview examId={exam.id} studentId={sub.student_id} />
+                          )}
+
                           <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <strong style={{ color: '#0f172a', fontSize: '0.9rem' }}>
-                              <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px", display:"inline-block", verticalAlign:"text-top", marginTop:"2px", color: '#64748b'}}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg> Sensor &</> Anti-Cheat Audit Trail ({logs.length} events logged)
+                              🔍 Sensor & Anti-Cheat Audit Trail ({logs.length} events logged)
                             </strong>
                             <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
                               Session: {new Date(sub.started_at).toLocaleTimeString()} → {sub.submitted_at ? new Date(sub.submitted_at).toLocaleTimeString() : 'Active'}
@@ -301,7 +594,7 @@ export default function ExamResultsPage({ params }) {
 
                           {logs.length === 0 ? (
                             <div style={{ padding: '14px 16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #bbf7d0', color: '#059669', fontSize: '0.85rem', fontWeight: 600 }}>
-                              <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px", display:"inline-block", verticalAlign:"text-top", marginTop:"2px"}}><polyline points="20 6 9 17 4 12"></polyline></svg> Clean Session:</> No face deviation, tab switches, or script injections detected throughout the exam.
+                              ✓ Clean Session: No face deviation, tab switches, or script injections detected so far.
                             </div>
                           ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -340,9 +633,9 @@ export default function ExamResultsPage({ params }) {
                           )}
 
                           <div style={{ marginTop: '24px', borderTop: '1px solid #eaecf0', paddingTop: '20px' }}>
-                            <TeacherGrader 
-                              submissionId={sub.id} 
-                              examId={exam.id} 
+                            <TeacherGrader
+                              submissionId={sub.id}
+                              examId={exam.id}
                               onGradeUpdated={fetchResults}
                             />
                           </div>

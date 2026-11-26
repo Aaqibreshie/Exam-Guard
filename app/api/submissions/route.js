@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
 import { evaluateCodingAnswer } from '@/lib/server-code-eval';
+import { saveAnswerBatch } from '@/lib/answer-persistence';
 
 export async function GET(request) {
   try {
@@ -309,46 +310,12 @@ export async function PATCH(request) {
     }
 
     if (answerInserts.length > 0) {
-      const { data: existingAnswers, error: existingErr } = await adminSupabase
-        .from('answers')
-        .select('id, question_id')
-        .eq('submission_id', submission_id);
-
-      if (existingErr) throw existingErr;
-
-      const existingMap = new Map();
-      if (existingAnswers) {
-        existingAnswers.forEach(ans => existingMap.set(ans.question_id, ans.id));
-      }
-
-      const toUpdate = [];
-      const toInsert = [];
-
-      for (const ans of answerInserts) {
-        const existingId = existingMap.get(ans.question_id);
-        if (existingId) {
-          toUpdate.push({ id: existingId, ...ans });
-        } else {
-          toInsert.push(ans);
-        }
-      }
-
-      const promises = [];
-      if (toInsert.length > 0) {
-        promises.push(adminSupabase.from('answers').insert(toInsert));
-      }
-      for (const item of toUpdate) {
-        const { id: rowId, ...dataToUpdate } = item;
-        promises.push(
-          adminSupabase.from('answers').update(dataToUpdate).eq('id', rowId)
-        );
-      }
-
-      const results = await Promise.all(promises);
-      const dbFailure = results.find(r => r && r.error);
-      if (dbFailure?.error) {
-        throw dbFailure.error;
-      }
+      await saveAnswerBatch(
+        adminSupabase,
+        submission_id,
+        answerInserts,
+        ['student_answer', 'is_correct', 'points_earned']
+      );
     }
 
     const percentage = totalPossible > 0 ? Math.round(((totalScore / totalPossible) * 100) * 100) / 100 : 0;

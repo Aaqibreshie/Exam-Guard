@@ -15,11 +15,32 @@ export default function TeacherGrader({ submissionId, examId, onGradeUpdated }) 
 
   useEffect(() => {
     fetchReviewData();
+
+    const channel = supabase
+      .channel(`teacher-grader-answers-${submissionId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'answers',
+          filter: `submission_id=eq.${submissionId}`
+        },
+        () => {
+          fetchReviewData(true);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submissionId]);
 
-  async function fetchReviewData() {
+  async function fetchReviewData(silent = false) {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
       const res = await fetch(`/api/student/review?submission_id=${submissionId}`);
       if (!res.ok) throw new Error('Failed to fetch submission details');
@@ -27,11 +48,11 @@ export default function TeacherGrader({ submissionId, examId, onGradeUpdated }) 
       setBreakdown(data.breakdown || []);
     } catch (err) {
       console.error(err);
-      setError(err.message);
+      if (!silent) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }
 
   const handlePointChange = (qId, newPoints) => {
     setBreakdown(prev => prev.map(q => {
@@ -108,15 +129,25 @@ export default function TeacherGrader({ submissionId, examId, onGradeUpdated }) 
     <div style={{ padding: '16px 24px', background: '#ffffff' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
         <strong style={{ color: '#0f172a', fontSize: '1rem' }}>
-          📝 Manual Grading Interface
+          📝 Live Answers & Manual Grading
         </strong>
-        <button 
-          onClick={saveGrades} 
-          disabled={saving}
-          className="btn btn-primary btn-sm"
-        >
-          {saving ? 'Saving...' : 'Save & Recalculate Grades'}
-        </button>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={() => fetchReviewData(true)}
+            className="btn btn-ghost btn-sm"
+            style={{ border: '1px solid #cbd5e1' }}
+          >
+            ↻ Refresh Answers
+          </button>
+          <button 
+            onClick={saveGrades} 
+            disabled={saving}
+            className="btn btn-primary btn-sm"
+          >
+            {saving ? 'Saving...' : 'Save & Recalculate Grades'}
+          </button>
+        </div>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
