@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
 
 export async function POST(request) {
   try {
@@ -11,29 +11,41 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Check if user is a teacher
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
+    const adminSupabase = getAdminClient();
+    const role = await getUserRole(adminSupabase, user);
 
-
-    if (profile?.role !== 'teacher') {
-      return NextResponse.json({ error: 'Forbidden: Teachers only' }, { status: 403 });
+    if (!isInstructorRole(role)) {
+      return NextResponse.json({ error: 'Forbidden: Teachers or admins only' }, { status: 403 });
     }
-
-    // Use admin client to bypass RLS for grading
-    const adminSupabase = createAdminClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY // fallback to anon if service key is missing, though it will fail RLS
-    );
 
     const body = await request.json();
     const { submission_id, breakdown } = body;
 
     if (!submission_id || !breakdown || !Array.isArray(breakdown)) {
       return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+    }
+
+    // Verify exam ownership unless admin
+    const { data: submissionRow, error: subLookupErr } = await adminSupabase
+      .from('submissions')
+      .select('id, exam_id')
+      .eq('id', submission_id)
+      .single();
+
+    if (subLookupErr || !submissionRow) {
+      return NextResponse.json({ error: 'Submission not found' }, { status: 404 });
+    }
+
+    if (!isAdminRole(role)) {
+      const { data: examRow } = await adminSupabase
+        .from('exams')
+        .select('created_by')
+        .eq('id', submissionRow.exam_id)
+        .single();
+
+      if (!examRow || examRow.created_by !== user.id) {
+        return NextResponse.json({ error: 'Forbidden: You do not own this exam' }, { status: 403 });
+      }
     }
 
     let totalScore = 0;
@@ -55,15 +67,17 @@ export async function POST(request) {
     const toInsert = [];
 
     for (const q of breakdown) {
-      totalPossible += (q.points || 1);
-      totalScore += (q.points_earned || 0);
+      const maxPts = Math.max(1, parseInt(q.points, 10) || 1);
+      const earned = Math.max(0, Math.min(maxPts, Number(q.points_earned) || 0));
+      totalPossible += maxPts;
+      totalScore += earned;
 
       const existingId = existingMap.get(q.id);
       if (existingId) {
         toUpdate.push({
           id: existingId,
           is_correct: q.is_correct,
-          points_earned: q.points_earned || 0
+          points_earned: earned
         });
       } else {
         toInsert.push({
@@ -71,7 +85,7 @@ export async function POST(request) {
           question_id: q.id,
           student_answer: q.student_answer || '',
           is_correct: q.is_correct,
-          points_earned: q.points_earned || 0
+          points_earned: earned
         });
       }
     }
@@ -88,7 +102,9 @@ export async function POST(request) {
         }).eq('id', item.id)
       );
     }
-    await Promise.all(promises);
+    const results = await Promise.all(promises);
+    const dbFailure = results.find(r => r && r.error);
+    if (dbFailure?.error) throw dbFailure.error;
 
     const percentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 0;
 

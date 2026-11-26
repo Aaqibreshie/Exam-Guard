@@ -36,13 +36,18 @@ export default async function StudentDashboard() {
   const submissions = submissionsRes.data || [];
   const candidateExamIds = new Set((candidateRecordsRes.data || []).map(c => c.exam_id));
 
-  // Filter exams based on access level (all, batch, or individually selected)
-  const accessibleExams = rawExams.filter(exam => {
-    if (!exam.access_type || exam.access_type === 'all') return true;
-    if (exam.access_type === 'batch') return exam.allowed_batch === userBatch;
-    if (exam.access_type === 'selected') return candidateExamIds.has(exam.id);
-    return false;
-  });
+  // Filter exams based on access level and strip sensitive passcodes before passing to client
+  const accessibleExams = rawExams
+    .filter(exam => {
+      if (!exam.access_type || exam.access_type === 'all') return true;
+      if (exam.access_type === 'batch') return exam.allowed_batch === userBatch;
+      if (exam.access_type === 'selected') return candidateExamIds.has(exam.id);
+      return false;
+    })
+    .map(({ passcode, ...safeExam }) => ({
+      ...safeExam,
+      has_passcode: Boolean(passcode && String(passcode).trim() !== '')
+    }));
 
   const takenExams = submissions.filter(s => s.status === 'submitted' || s.status === 'expelled');
   

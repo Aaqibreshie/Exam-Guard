@@ -557,7 +557,7 @@ export default function MockTestPage() {
                             {q.test_cases.map((tc, tcIdx) => (
                               <div key={tcIdx} style={{ padding: '8px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.8rem' }}>
                                 <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Input:</span> <code style={{ color: '#0284c7' }}>{tc.input}</code></div>
-                                <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Expected:</span> <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected}</code></div>
+                                <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Expected:</span> <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected_output !== undefined ? tc.expected_output : tc.expected}</code></div>
                               </div>
                             ))}
                           </div>

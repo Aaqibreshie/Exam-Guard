@@ -73,7 +73,8 @@ export async function POST(req) {
       
       const data = await response.json();
       const actualOut = (data?.run?.output || data?.output || '').trim();
-      const expectedOut = String(tc.expected_output || '').trim();
+      const expectedRaw = tc.expected_output !== undefined ? tc.expected_output : (tc.expected !== undefined ? tc.expected : '');
+      const expectedOut = String(expectedRaw).trim();
       
       const isPass = actualOut === expectedOut;
       return {

@@ -20,10 +20,9 @@ export async function POST(request) {
     // Generate random 6-digit OTP
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
 
-    // Store in our secure OTP store (10 minute expiry)
-    saveOtp(cleanEmail, otpCode, {
+    // Store hashed OTP + non-sensitive profile metadata (never plaintext password)
+    await saveOtp(cleanEmail, otpCode, {
       fullName: fullName?.trim() || 'User',
-      password,
       role: role || 'student',
       subject: role === 'student' ? subject : null,
       batch: role === 'student' ? batch : null

@@ -347,3 +347,18 @@ CREATE INDEX IF NOT EXISTS idx_submissions_student_exam ON public.submissions(st
 CREATE INDEX IF NOT EXISTS idx_cheat_logs_submission_id ON public.cheat_logs(submission_id);
 CREATE INDEX IF NOT EXISTS idx_questions_exam_id ON public.questions(exam_id);
 CREATE INDEX IF NOT EXISTS idx_exam_candidates_student ON public.exam_candidates(student_id);
+
+-- ============================================
+-- 10. Serverless OTP Verification Store
+-- ============================================
+CREATE TABLE IF NOT EXISTS public.otp_verifications (
+  email TEXT PRIMARY KEY,
+  otp_hash TEXT NOT NULL,
+  metadata JSONB DEFAULT '{}'::jsonb,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.otp_verifications ENABLE ROW LEVEL SECURITY;
+-- Intentionally no public RLS policies: accessed only by server service role.

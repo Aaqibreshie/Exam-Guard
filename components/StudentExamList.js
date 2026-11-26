@@ -13,9 +13,10 @@ export default function StudentExamList({ exams = [], submissions = [], userBatc
   const [selectedExamForPasscode, setSelectedExamForPasscode] = useState(null);
   const [passcodeInput, setPasscodeInput] = useState('');
   const [passcodeError, setPasscodeError] = useState('');
+  const [verifyingPasscode, setVerifyingPasscode] = useState(false);
 
   const handleStartAttempt = (exam, isResuming) => {
-    if (exam.passcode && !isResuming) {
+    if ((exam.has_passcode || exam.passcode) && !isResuming) {
       setSelectedExamForPasscode(exam);
       setShowPasscodeModal(true);
       setPasscodeInput('');
@@ -25,13 +26,46 @@ export default function StudentExamList({ exams = [], submissions = [], userBatc
     }
   };
 
-  const handlePasscodeSubmit = (e) => {
+  const handlePasscodeSubmit = async (e) => {
     e.preventDefault();
-    if (passcodeInput.trim() === selectedExamForPasscode.passcode) {
+    if (!selectedExamForPasscode || verifyingPasscode) return;
+
+    const cleanPasscode = passcodeInput.trim();
+    if (!cleanPasscode) {
+      setPasscodeError('Please enter the exam passcode.');
+      return;
+    }
+
+    setVerifyingPasscode(true);
+    setPasscodeError('');
+
+    try {
+      const res = await fetch('/api/submissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          exam_id: selectedExamForPasscode.id,
+          passcode: cleanPasscode,
+          verify_only: true
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setPasscodeError(data.error || 'Incorrect passcode. Please ask your instructor.');
+        return;
+      }
+
+      try {
+        sessionStorage.setItem(`exam_passcode_${selectedExamForPasscode.id}`, cleanPasscode);
+      } catch (_) {}
+
       router.push(`/dashboard/student/exam/${selectedExamForPasscode.id}`);
       setShowPasscodeModal(false);
-    } else {
-      setPasscodeError('Incorrect passcode. Please ask your instructor.');
+    } catch (err) {
+      setPasscodeError('Network error while verifying passcode. Please try again.');
+    } finally {
+      setVerifyingPasscode(false);
     }
   };
 
@@ -280,8 +314,8 @@ export default function StudentExamList({ exams = [], submissions = [], userBatc
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPasscodeModal(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Verify & Enter
+                <button type="submit" disabled={verifyingPasscode} className="btn btn-primary btn-sm">
+                  {verifyingPasscode ? 'Verifying...' : 'Verify & Enter'}
                 </button>
               </div>
             </form>

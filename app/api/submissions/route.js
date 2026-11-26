@@ -1,121 +1,194 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { createClient as createAdminClient } from '@supabase/supabase-js';
-
-function getAdminClient() {
-  return createAdminClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  );
-}
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { evaluateCodingAnswer } from '@/lib/server-code-eval';
 
 export async function GET(request) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const adminSupabase = getAdminClient()
+    const adminSupabase = getAdminClient();
+    const role = await getUserRole(adminSupabase, user);
+    const { searchParams } = new URL(request.url);
+    const exam_id = searchParams.get('exam_id');
 
-    const { data: profile } = await adminSupabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single()
-
-    const userRole = (user.user_metadata?.role || profile?.role || '').toLowerCase();
-    const isTeacherOrAdmin = userRole === 'teacher' || userRole === 'admin';
-
-    const { searchParams } = new URL(request.url)
-    const exam_id = searchParams.get('exam_id')
-
-    if (isTeacherOrAdmin) {
-      if (exam_id) {
-        const { data: submissions, error } = await adminSupabase.from('submissions')
-          .select(`*, profiles(full_name, avatar_url)`)
-          .eq('exam_id', exam_id)
-        if (error) throw error
-        return NextResponse.json({ submissions })
+    if (isInstructorRole(role)) {
+      if (!exam_id) {
+        return NextResponse.json({ error: 'exam_id required for teachers' }, { status: 400 });
       }
-      return NextResponse.json({ error: 'exam_id required for teachers' }, { status: 400 })
-    } else {
-      if (exam_id) {
-        const { data: submission, error } = await adminSupabase.from('submissions')
-          .select('*')
-          .eq('exam_id', exam_id)
-          .eq('student_id', user.id)
-          .single()
-        if (error && error.code !== 'PGRST116') throw error
-        return NextResponse.json({ submission: submission || null })
-      } else {
-        const { data: submissions, error } = await adminSupabase.from('submissions')
-          .select(`*, exams(title, subject, duration_minutes)`)
-          .eq('student_id', user.id)
-        if (error) throw error
-        return NextResponse.json({ submissions })
+
+      if (!isAdminRole(role)) {
+        const { data: examRow } = await adminSupabase
+          .from('exams')
+          .select('created_by')
+          .eq('id', exam_id)
+          .single();
+
+        if (!examRow || examRow.created_by !== user.id) {
+          return NextResponse.json({ error: 'Forbidden: You do not own this exam' }, { status: 403 });
+        }
       }
+
+      const { data: submissions, error } = await adminSupabase
+        .from('submissions')
+        .select('*, profiles(full_name, avatar_url)')
+        .eq('exam_id', exam_id);
+
+      if (error) throw error;
+      return NextResponse.json({ submissions });
     }
+
+    if (exam_id) {
+      const { data: submission, error } = await adminSupabase
+        .from('submissions')
+        .select('*')
+        .eq('exam_id', exam_id)
+        .eq('student_id', user.id)
+        .single();
+
+      if (error && error.code !== 'PGRST116') throw error;
+      return NextResponse.json({ submission: submission || null });
+    }
+
+    const { data: submissions, error } = await adminSupabase
+      .from('submissions')
+      .select('*, exams(title, subject, duration_minutes)')
+      .eq('student_id', user.id);
+
+    if (error) throw error;
+    return NextResponse.json({ submissions });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function POST(request) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const adminSupabase = getAdminClient()
+    const adminSupabase = getAdminClient();
+    const role = await getUserRole(adminSupabase, user);
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single()
+    if (role !== 'student') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
-    if (profile?.role !== 'student') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const body = await request.json();
+    const { exam_id, passcode, verify_only = false } = body;
+    if (!exam_id) return NextResponse.json({ error: 'exam_id required' }, { status: 400 });
 
-    const body = await request.json()
-    const { exam_id } = body
-    if (!exam_id) return NextResponse.json({ error: 'exam_id required' }, { status: 400 })
-
-    const { data: exam, error: examError } = await supabase
+    const { data: exam, error: examError } = await adminSupabase
       .from('exams')
-      .select('is_published')
+      .select('id, is_published, start_time, end_time, passcode, access_type, allowed_batch')
       .eq('id', exam_id)
-      .single()
-      
-    if (examError || !exam?.is_published) return NextResponse.json({ error: 'Exam not found or published' }, { status: 404 })
+      .single();
 
-    const { data: existingSubmission } = await adminSupabase.from('submissions')
+    if (examError || !exam?.is_published) {
+      return NextResponse.json({ error: 'Exam not found or not published' }, { status: 404 });
+    }
+
+    // 1. Validate schedule window
+    const now = Date.now();
+    if (exam.start_time && now < new Date(exam.start_time).getTime()) {
+      return NextResponse.json(
+        { error: 'This examination has not started yet.', code: 'NOT_STARTED' },
+        { status: 403 }
+      );
+    }
+    if (exam.end_time && now > new Date(exam.end_time).getTime()) {
+      return NextResponse.json(
+        { error: 'The window for this examination has closed.', code: 'EXAM_ENDED' },
+        { status: 403 }
+      );
+    }
+
+    // 2. Validate cohort / candidate access control
+    if (exam.access_type === 'batch') {
+      const { data: profile } = await adminSupabase
+        .from('profiles')
+        .select('batch')
+        .eq('id', user.id)
+        .single();
+      const studentBatch = profile?.batch || user.user_metadata?.batch || 'Batch 1 (Morning)';
+      if (exam.allowed_batch && studentBatch !== exam.allowed_batch) {
+        return NextResponse.json(
+          { error: 'This exam is restricted to another cohort/batch.', code: 'FORBIDDEN_BATCH' },
+          { status: 403 }
+        );
+      }
+    } else if (exam.access_type === 'selected') {
+      const { data: candidate } = await adminSupabase
+        .from('exam_candidates')
+        .select('id')
+        .eq('exam_id', exam_id)
+        .eq('student_id', user.id)
+        .single();
+      if (!candidate) {
+        return NextResponse.json(
+          { error: 'You are not enrolled for this examination.', code: 'NOT_CANDIDATE' },
+          { status: 403 }
+        );
+      }
+    }
+
+    // 3. Allow seamless resume if an in_progress submission already exists
+    const { data: existingSubmission } = await adminSupabase
+      .from('submissions')
       .select('*')
       .eq('exam_id', exam_id)
       .eq('student_id', user.id)
-      .single()
+      .single();
 
     if (existingSubmission) {
       if (existingSubmission.status !== 'in_progress') {
-        return NextResponse.json({ error: 'Exam already submitted' }, { status: 400 })
+        return NextResponse.json({ error: 'Exam already submitted' }, { status: 400 });
       }
-      return NextResponse.json({ submission: existingSubmission })
+      return NextResponse.json({ submission: existingSubmission, verified: true });
     }
 
-    const { data: submission, error } = await adminSupabase.from('submissions')
+    // 4. Enforce exam passcode on the server before creating a submission
+    if (exam.passcode && String(exam.passcode).trim() !== '') {
+      const provided = passcode !== undefined && passcode !== null ? String(passcode).trim() : '';
+      if (!provided) {
+        return NextResponse.json(
+          { error: 'A passcode is required to start this examination.', code: 'PASSCODE_REQUIRED' },
+          { status: 403 }
+        );
+      }
+      if (provided !== String(exam.passcode).trim()) {
+        return NextResponse.json(
+          { error: 'Incorrect passcode. Please ask your instructor.', code: 'INVALID_PASSCODE' },
+          { status: 403 }
+        );
+      }
+    }
+
+    if (verify_only) {
+      return NextResponse.json({ verified: true });
+    }
+
+    const { data: submission, error } = await adminSupabase
+      .from('submissions')
       .insert({
         exam_id,
         student_id: user.id,
+        started_at: new Date().toISOString(),
         status: 'in_progress',
+        warning_count: 0
       })
       .select()
-      .single()
+      .single();
 
-    if (error) throw error
-    return NextResponse.json({ submission })
+    if (error) throw error;
+    return NextResponse.json({ submission });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
@@ -125,124 +198,181 @@ export async function PATCH(request) {
     const { data: { user } } = await supabase.auth.getUser();
 
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    
+
     const adminSupabase = getAdminClient();
+    const body = await request.json();
+    const { submission_id, answers = {}, status = 'submitted', warning_count, auto_submitted } = body;
 
-    const body = await request.json()
-    const { submission_id, answers, status = 'submitted', warning_count, auto_submitted } = body
-
-    const { data: submission } = await adminSupabase.from('submissions')
-      .select('*')
-      .eq('id', submission_id)
-      .single()
-
-    if (!submission || submission.student_id !== user.id) {
-      return NextResponse.json({ error: 'Forbidden or not found' }, { status: 403 })
+    if (!submission_id) {
+      return NextResponse.json({ error: 'submission_id required' }, { status: 400 });
     }
 
-    let totalScore = 0
-    let totalPossible = 0
+    const { data: submission } = await adminSupabase
+      .from('submissions')
+      .select('*')
+      .eq('id', submission_id)
+      .single();
 
-    if (answers && Object.keys(answers).length > 0) {
-      const { data: questions } = await adminSupabase
-        .from('questions')
-        .select('*')
-        .eq('exam_id', submission.exam_id)
-      
-      const answerInserts = []
+    if (!submission || submission.student_id !== user.id) {
+      return NextResponse.json({ error: 'Forbidden or not found' }, { status: 403 });
+    }
 
-      for (const q of (questions || [])) {
-        totalPossible += (q.points || 1)
-        const student_answer = answers[q.id]
-        
-        let points_earned = 0
-        let is_correct = false
-        let needs_manual = false
+    // Do not overwrite already finalized submissions
+    if (submission.status !== 'in_progress') {
+      return NextResponse.json({ submission, already_submitted: true });
+    }
 
-        if (student_answer !== undefined && student_answer !== null) {
-           if (q.question_type === 'project') {
-             needs_manual = true
-             points_earned = 0
-           } else {
-             if (String(student_answer).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase()) {
-               is_correct = true
-               points_earned = (q.points || 1)
-             }
-           }
-        }
+    const normalizedStatus = status === 'expelled' ? 'expelled' : 'submitted';
 
-        totalScore += points_earned
-        
-        if (student_answer !== undefined) {
-          answerInserts.push({
-            submission_id,
-            question_id: q.id,
-            student_answer: String(student_answer),
-            is_correct,
-            points_earned
-          })
-        }
-      }
+    const { data: questions, error: qErr } = await adminSupabase
+      .from('questions')
+      .select('*')
+      .eq('exam_id', submission.exam_id);
 
-      if (answerInserts.length > 0) {
-        // Fetch existing answers to safely separate updates and inserts
-        const { data: existingAnswers } = await adminSupabase
-          .from('answers')
-          .select('id, question_id')
-          .eq('submission_id', submission_id);
+    if (qErr) throw qErr;
 
-        const existingMap = new Map();
-        if (existingAnswers) {
-          existingAnswers.forEach(ans => existingMap.set(ans.question_id, ans.id));
-        }
+    const safeAnswers = answers && typeof answers === 'object' ? answers : {};
+    let totalScore = 0;
+    let totalPossible = 0;
 
-        const toUpdate = [];
-        const toInsert = [];
+    // Evaluate all questions concurrently (coding questions execute safely via Piston/AI fallback)
+    const evaluatedList = await Promise.all(
+      (questions || []).map(async (q) => {
+        const qPoints = Math.max(1, parseInt(q.points, 10) || 1);
+        const studentAnswer = safeAnswers[q.id];
 
-        for (const ans of answerInserts) {
-          const existingId = existingMap.get(ans.question_id);
-          if (existingId) {
-            toUpdate.push({ id: existingId, ...ans });
-          } else {
-            toInsert.push(ans);
+        let parsedOptions = q.options;
+        if (typeof parsedOptions === 'string') {
+          try {
+            parsedOptions = JSON.parse(parsedOptions);
+          } catch {
+            parsedOptions = q.options;
           }
         }
 
-        const promises = [];
-        if (toInsert.length > 0) {
-          promises.push(adminSupabase.from('answers').insert(toInsert));
+        let effectiveType = q.question_type;
+        if (parsedOptions && typeof parsedOptions === 'object' && !Array.isArray(parsedOptions)) {
+          if (parsedOptions.is_coding || parsedOptions.starter_code) {
+            effectiveType = 'coding';
+          }
         }
-        for (const item of toUpdate) {
-          const { id: rowId, ...dataToUpdate } = item;
-          promises.push(
-            adminSupabase.from('answers').update(dataToUpdate).eq('id', rowId)
-          );
+
+        let pointsEarned = 0;
+        let isCorrect = false;
+
+        if (studentAnswer !== undefined && studentAnswer !== null && String(studentAnswer).trim() !== '') {
+          if (effectiveType === 'project') {
+            isCorrect = null;
+            pointsEarned = 0;
+          } else if (effectiveType === 'coding') {
+            const codeEval = await evaluateCodingAnswer(
+              { ...q, question_type: 'coding', options: parsedOptions },
+              studentAnswer
+            );
+            isCorrect = codeEval.is_correct;
+            pointsEarned = codeEval.points_earned;
+          } else if (q.correct_answer !== undefined && q.correct_answer !== null) {
+            if (String(studentAnswer).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase()) {
+              isCorrect = true;
+              pointsEarned = qPoints;
+            }
+          }
+        } else if (effectiveType === 'project') {
+          isCorrect = false;
+          pointsEarned = 0;
         }
-        await Promise.all(promises);
+
+        return {
+          q,
+          qPoints,
+          studentAnswer,
+          isCorrect,
+          pointsEarned
+        };
+      })
+    );
+
+    const answerInserts = [];
+    for (const item of evaluatedList) {
+      totalPossible += item.qPoints;
+      totalScore += item.pointsEarned;
+
+      if (item.studentAnswer !== undefined && item.studentAnswer !== null) {
+        answerInserts.push({
+          submission_id,
+          question_id: item.q.id,
+          student_answer: String(item.studentAnswer),
+          is_correct: item.isCorrect,
+          points_earned: item.pointsEarned
+        });
       }
     }
 
-    const percentage = totalPossible > 0 ? (totalScore / totalPossible) * 100 : 0
+    if (answerInserts.length > 0) {
+      const { data: existingAnswers, error: existingErr } = await adminSupabase
+        .from('answers')
+        .select('id, question_id')
+        .eq('submission_id', submission_id);
+
+      if (existingErr) throw existingErr;
+
+      const existingMap = new Map();
+      if (existingAnswers) {
+        existingAnswers.forEach(ans => existingMap.set(ans.question_id, ans.id));
+      }
+
+      const toUpdate = [];
+      const toInsert = [];
+
+      for (const ans of answerInserts) {
+        const existingId = existingMap.get(ans.question_id);
+        if (existingId) {
+          toUpdate.push({ id: existingId, ...ans });
+        } else {
+          toInsert.push(ans);
+        }
+      }
+
+      const promises = [];
+      if (toInsert.length > 0) {
+        promises.push(adminSupabase.from('answers').insert(toInsert));
+      }
+      for (const item of toUpdate) {
+        const { id: rowId, ...dataToUpdate } = item;
+        promises.push(
+          adminSupabase.from('answers').update(dataToUpdate).eq('id', rowId)
+        );
+      }
+
+      const results = await Promise.all(promises);
+      const dbFailure = results.find(r => r && r.error);
+      if (dbFailure?.error) {
+        throw dbFailure.error;
+      }
+    }
+
+    const percentage = totalPossible > 0 ? Math.round(((totalScore / totalPossible) * 100) * 100) / 100 : 0;
     const updates = {
       submitted_at: new Date().toISOString(),
       score: totalScore,
       total_possible: totalPossible,
       percentage,
-      status
-    }
-    if (warning_count !== undefined) updates.warning_count = warning_count
-    if (auto_submitted !== undefined) updates.auto_submitted = auto_submitted
+      status: normalizedStatus
+    };
+    if (warning_count !== undefined) updates.warning_count = warning_count;
+    if (auto_submitted !== undefined) updates.auto_submitted = auto_submitted;
 
-    const { data: updatedSubmission, error } = await adminSupabase.from('submissions')
+    const { data: updatedSubmission, error } = await adminSupabase
+      .from('submissions')
       .update(updates)
       .eq('id', submission_id)
       .select()
-      .single()
+      .single();
 
-    if (error) throw error
+    if (error) throw error;
 
-    return NextResponse.json({ submission: updatedSubmission })
+    return NextResponse.json({ submission: updatedSubmission });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

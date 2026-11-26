@@ -465,7 +465,7 @@ export default function StudentResults() {
                                               </div>
                                               <div style={{ background: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0', fontFamily: 'monospace' }}>
                                                 <span style={{ fontSize: '0.68rem', color: '#64748b', display: 'block', fontWeight: 600 }}>EXPECTED:</span>
-                                                <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected}</code>
+                                                <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected_output !== undefined ? tc.expected_output : tc.expected}</code>
                                               </div>
                                             </div>
                                           </div>

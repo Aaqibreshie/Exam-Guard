@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { AntiCheatMonitor } from '@/lib/anti-cheat';
-import { calculateExamScore, calculateExamScoreAsync } from '@/lib/scoring';
 import { createClient } from '@/lib/supabase/client';
 import WebcamProctor from '@/components/WebcamProctor';
 import CodeEditor from '@/components/CodeEditor';
@@ -35,6 +34,9 @@ export default function TakeExamPage({ params }) {
   const [reviewFilter, setReviewFilter] = useState('all'); // 'all' | 'correct' | 'incorrect'
   const [examStarted, setExamStarted] = useState(false);
   const [user, setUser] = useState(null);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [startError, setStartError] = useState('');
+  const [isStarting, setIsStarting] = useState(false);
 
   // Phone Sidecar State
   const [sidecarConnected, setSidecarConnected] = useState(false);
@@ -58,17 +60,37 @@ export default function TakeExamPage({ params }) {
     }
   }, []);
 
+  const normalizeQuestions = (qData) => {
+    return (qData || []).map(q => {
+      let sc = q.starter_code || '';
+      let tc = q.test_cases || [];
+      let qType = q.question_type;
+      let parsedOptions = q.options;
+      if (typeof parsedOptions === 'string') {
+        try { parsedOptions = JSON.parse(parsedOptions); } catch (e) {}
+      }
+      if (parsedOptions && typeof parsedOptions === 'object' && !Array.isArray(parsedOptions)) {
+        if (parsedOptions.starter_code) sc = parsedOptions.starter_code;
+        if (parsedOptions.test_cases) tc = parsedOptions.test_cases;
+        if (parsedOptions.is_coding || parsedOptions.starter_code) qType = 'coding';
+      }
+      return { ...q, question_type: qType, starter_code: sc, test_cases: tc, options: parsedOptions };
+    });
+  };
+
   useEffect(() => {
+    try {
+      const savedPass = sessionStorage.getItem(`exam_passcode_${examId}`);
+      if (savedPass) setPasscodeInput(savedPass);
+    } catch (_) {}
+
     const init = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       setUser(user);
+      if (!user) return;
 
-      const [examRes, subRes] = await Promise.all([
-        supabase
-          .from('exams')
-          .select('*')
-          .eq('id', examId)
-          .single(),
+      const [examApiRes, subRes] = await Promise.all([
+        fetch(`/api/exams?id=${examId}`).then(r => (r.ok ? r.json() : null)).catch(() => null),
         supabase
           .from('submissions')
           .select('*')
@@ -77,11 +99,11 @@ export default function TakeExamPage({ params }) {
           .single()
       ]);
 
-      const examData = examRes.data;
+      const examData = examApiRes?.exam || null;
       const subData = subRes.data;
       setExam(examData);
 
-      if (subData) {
+      if (subData && examData) {
         setSubmission(subData);
         submissionRef.current = subData;
         setWarningCount(subData.warning_count || 0);
@@ -95,69 +117,21 @@ export default function TakeExamPage({ params }) {
             status: subData.status
           });
 
-          // Fetch questions and answers to render complete interactive review
-          const { data: qData } = await supabase
-            .from('questions')
-            .select('*')
-            .eq('exam_id', examId)
-            .order('order_index', { ascending: true });
-
-          const { data: ansData } = await supabase
-            .from('answers')
-            .select('*')
-            .eq('submission_id', subData.id);
-
-          const ansMap = {};
-          (ansData || []).forEach(a => {
-            ansMap[a.question_id] = a;
-          });
-
-          const reviewItems = (qData || []).map(q => {
-            const a = ansMap[q.id] || {};
-            const studentAns = a.student_answer || '';
-            const correctAns = q.correct_answer || '';
-            const isCorrect = a.is_correct !== undefined && a.is_correct !== null
-              ? a.is_correct
-              : (correctAns && String(studentAns).trim().toLowerCase() === String(correctAns).trim().toLowerCase());
-            
-            return {
-              id: q.id,
-              question_text: q.question_text,
-              question_type: q.question_type,
-              options: q.options,
-              correct_answer: correctAns,
-              points: q.points || 1,
-              student_answer: studentAns,
-              is_correct: isCorrect,
-              points_earned: a.points_earned !== undefined ? a.points_earned : (isCorrect ? (q.points || 1) : 0),
-            };
-          });
-
-          setReviewData(reviewItems);
-          setQuestions(qData || []);
+          try {
+            const reviewRes = await fetch(`/api/student/review?submission_id=${subData.id}`);
+            if (reviewRes.ok) {
+              const reviewJson = await reviewRes.json();
+              if (reviewJson.breakdown) {
+                setReviewData(reviewJson.breakdown);
+              }
+            }
+          } catch (reviewErr) {
+            console.warn('Could not fetch review data:', reviewErr);
+          }
         } else if (subData.status === 'in_progress') {
-          const { data: qData } = await supabase
-            .from('questions')
-            .select('id, exam_id, question_text, question_type, options, points, order_index, starter_code, test_cases')
-            .eq('exam_id', examId)
-            .order('order_index', { ascending: true });
-          
-          const normalizedQuestions = (qData || []).map(q => {
-            let sc = q.starter_code || '';
-            let tc = q.test_cases || [];
-            let qType = q.question_type;
-            let parsedOptions = q.options;
-            if (typeof parsedOptions === 'string') {
-              try { parsedOptions = JSON.parse(parsedOptions); } catch(e) {}
-            }
-            if (parsedOptions && typeof parsedOptions === 'object' && !Array.isArray(parsedOptions)) {
-              if (parsedOptions.starter_code) sc = parsedOptions.starter_code;
-              if (parsedOptions.test_cases) tc = parsedOptions.test_cases;
-              if (parsedOptions.is_coding || parsedOptions.starter_code) qType = 'coding';
-            }
-            return { ...q, question_type: qType, starter_code: sc, test_cases: tc, options: parsedOptions };
-          });
-          setQuestions(normalizedQuestions);
+          const qRes = await fetch(`/api/questions?exam_id=${examId}`);
+          const qJson = qRes.ok ? await qRes.json() : { questions: [] };
+          setQuestions(normalizeQuestions(qJson.questions));
           
           const { data: existingAnswers } = await supabase
             .from('answers')
@@ -170,6 +144,8 @@ export default function TakeExamPage({ params }) {
               answersMap[a.question_id] = a.student_answer;
             });
             setAnswers(answersMap);
+            answersRef.current = answersMap;
+            lastSavedAnswersRef.current = answersMap;
           }
           
           const startedAt = new Date(subData.started_at).getTime();
@@ -278,20 +254,24 @@ export default function TakeExamPage({ params }) {
     antiCheatRef.current = new AntiCheatMonitor({
       maxWarnings,
       onViolation: async (type, details) => {
-        await supabase.from('cheat_logs').insert({
-          submission_id: subId,
-          event_type: type,
-          details
-        });
+        try {
+          await fetch('/api/cheat-log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              submission_id: subId,
+              event_type: type,
+              details
+            })
+          });
+        } catch (err) {
+          console.error('Failed to record cheat log:', err);
+        }
       },
-      onWarning: async (type, count, max) => {
+      onWarning: async (type, count) => {
         setShowWarning(true);
         setWarningMessage(`${type.replace(/_/g, ' ')} detected. This activity is recorded by AI Proctor.`);
         setWarningCount(count);
-        await supabase
-          .from('submissions')
-          .update({ warning_count: count })
-          .eq('id', subId);
       },
       onExpel: async () => {
         await submitExamData(true, true);
@@ -304,21 +284,31 @@ export default function TakeExamPage({ params }) {
     if (!submissionRef.current || isCompleted) return;
     const subId = submissionRef.current.id;
 
-    await supabase.from('cheat_logs').insert({
-      submission_id: subId,
-      event_type: type,
-      details
-    });
+    let newCount = warningCount + 1;
+    try {
+      const res = await fetch('/api/cheat-log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          submission_id: subId,
+          event_type: type,
+          details,
+          increment_warning: true
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.warning_count === 'number') {
+          newCount = data.warning_count;
+        }
+      }
+    } catch (err) {
+      console.error('Failed to log vision violation:', err);
+    }
 
-    const newCount = warningCount + 1;
     setWarningCount(newCount);
     setShowWarning(true);
     setWarningMessage(`AI Proctor Flag: ${details}`);
-
-    await supabase
-      .from('submissions')
-      .update({ warning_count: newCount })
-      .eq('id', subId);
 
     if (exam && newCount >= (exam.max_warnings || 3)) {
       await submitExamData(true, true);
@@ -326,51 +316,57 @@ export default function TakeExamPage({ params }) {
   };
 
   const startExam = async () => {
+    if (isStarting) return;
+    setStartError('');
+
+    if (exam?.has_passcode && !passcodeInput.trim()) {
+      setStartError('Please enter the exam passcode provided by your instructor.');
+      return;
+    }
+
+    setIsStarting(true);
     try {
-      document.documentElement.requestFullscreen().catch(() => {});
-      
-      const { data: subData, error } = await supabase
-        .from('submissions')
-        .insert({
+      const res = await fetch('/api/submissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           exam_id: examId,
-          student_id: user.id,
-          started_at: new Date().toISOString(),
-          status: 'in_progress',
-          warning_count: 0
+          passcode: passcodeInput.trim()
         })
-        .select()
-        .single();
-      
-      if (error) throw error;
-        
+      });
+
+      const payload = await res.json();
+      if (!res.ok || !payload.submission) {
+        throw new Error(payload.error || 'Unable to start exam session.');
+      }
+
+      const subData = payload.submission;
+      try {
+        sessionStorage.removeItem(`exam_passcode_${examId}`);
+      } catch (_) {}
+
+      document.documentElement.requestFullscreen().catch(() => {});
+
       setSubmission(subData);
       submissionRef.current = subData;
-      
-      const { data: qData } = await supabase
-        .from('questions')
-        .select('id, exam_id, question_text, question_type, options, points, order_index, starter_code, test_cases')
-        .eq('exam_id', examId)
-        .order('order_index', { ascending: true });
-        
-      const normalizedQuestions = (qData || []).map(q => {
-        let sc = q.starter_code || '';
-        let tc = q.test_cases || [];
-        let qType = q.question_type;
-        if (q.options && typeof q.options === 'object' && !Array.isArray(q.options)) {
-          if (q.options.starter_code) sc = q.options.starter_code;
-          if (q.options.test_cases) tc = q.options.test_cases;
-          if (q.options.is_coding || q.options.starter_code) qType = 'coding';
-        }
-        return { ...q, question_type: qType, starter_code: sc, test_cases: tc };
-      });
-      setQuestions(normalizedQuestions);
-      setTimeLeft(exam.duration_minutes * 60);
+
+      const qRes = await fetch(`/api/questions?exam_id=${examId}`);
+      const qJson = qRes.ok ? await qRes.json() : { questions: [] };
+      setQuestions(normalizeQuestions(qJson.questions));
+
+      const startedAt = new Date(subData.started_at || Date.now()).getTime();
+      const durationMs = exam.duration_minutes * 60 * 1000;
+      const remainingSecs = Math.max(0, Math.floor((startedAt + durationMs - Date.now()) / 1000));
+      setTimeLeft(remainingSecs);
       setExamStarted(true);
-      
-      initAntiCheat(subData.id, exam.max_warnings, 0);
+
+      initAntiCheat(subData.id, exam.max_warnings, subData.warning_count || 0);
       initSidecarListener(subData.id);
     } catch (err) {
       console.error('Failed to start exam:', err);
+      setStartError(err.message || 'Failed to start exam.');
+    } finally {
+      setIsStarting(false);
     }
   };
 
@@ -825,7 +821,7 @@ export default function TakeExamPage({ params }) {
                               💻 Your Code Submission
                             </span>
                             <span style={{ fontSize: '0.75rem', color: q.is_correct ? '#10b981' : hasAnswered ? '#f59e0b' : '#64748b', fontWeight: 700 }}>
-                              {q.is_correct ? '✅ Tests Passed' : hasAnswered ? `${q.points_earned || 0}/${q.points} Points Earned` : '⚠️ No Code Submitted'}
+                              {q.is_correct ? '✅ Tests Passed' : q.is_correct === null && hasAnswered ? '⏳ Pending Manual Grade' : hasAnswered ? `${q.points_earned || 0}/${q.points} Points Earned` : '⚠️ No Code Submitted'}
                             </span>
                           </div>
                           {hasAnswered ? (
@@ -861,7 +857,7 @@ export default function TakeExamPage({ params }) {
                               {q.test_cases.map((tc, tcIdx) => (
                                 <div key={tcIdx} style={{ padding: '8px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.8rem' }}>
                                   <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Input:</span> <code style={{ color: '#0284c7' }}>{tc.input}</code></div>
-                                  <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Expected:</span> <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected}</code></div>
+                                  <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Expected:</span> <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected_output !== undefined ? tc.expected_output : tc.expected}</code></div>
                                 </div>
                               ))}
                             </div>
@@ -968,12 +964,39 @@ export default function TakeExamPage({ params }) {
             </div>
           )}
 
+          {exam.has_passcode && (
+            <div style={{ marginBottom: '20px' }}>
+              <label htmlFor="exam-passcode" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                🔒 Exam Passcode Required
+              </label>
+              <input
+                id="exam-passcode"
+                type="password"
+                placeholder="Enter instructor passcode..."
+                value={passcodeInput}
+                onChange={(e) => {
+                  setPasscodeInput(e.target.value);
+                  setStartError('');
+                }}
+                className="form-input"
+              />
+            </div>
+          )}
+
+          {startError && (
+            <div className="error-message" style={{ marginBottom: '16px' }}>
+              <span>⚠️</span>
+              <span>{startError}</span>
+            </div>
+          )}
+
           <button
             onClick={startExam}
+            disabled={isStarting}
             className="btn btn-primary btn-lg w-full"
             style={{ fontSize: '1.05rem', padding: '16px' }}
           >
-            🚀 Enter Fullscreen & Start Exam Session
+            {isStarting ? 'Verifying Access...' : '🚀 Enter Fullscreen & Start Exam Session'}
           </button>
         </div>
       </div>

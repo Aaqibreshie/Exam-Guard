@@ -1,69 +1,108 @@
-import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
 
 export async function GET(request) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single()
+    const adminSupabase = getAdminClient();
+    const role = await getUserRole(adminSupabase, user);
+    const { searchParams } = new URL(request.url);
+    const examId = searchParams.get('id');
 
-    if (!profile) {
-      return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
+    if (isInstructorRole(role)) {
+      if (examId) {
+        const { data: exam, error } = await adminSupabase
+          .from('exams')
+          .select('*')
+          .eq('id', examId)
+          .single();
+
+        if (error || !exam) {
+          return NextResponse.json({ error: 'Exam not found' }, { status: 404 });
+        }
+        if (exam.created_by !== user.id && !isAdminRole(role)) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+        return NextResponse.json({ exam });
+      }
+
+      let query = adminSupabase.from('exams').select('*').order('created_at', { ascending: false });
+      if (!isAdminRole(role)) {
+        query = query.eq('created_by', user.id);
+      }
+      const { data: exams, error } = await query;
+      if (error) throw error;
+      return NextResponse.json({ exams });
     }
 
-    if (profile.role === 'teacher') {
-      const { data: exams, error } = await supabase
+    // Student view: strip raw passcode and return has_passcode flag instead
+    const safeColumns =
+      'id, title, description, subject, duration_minutes, total_marks, created_by, is_published, start_time, end_time, max_warnings, access_type, allowed_batch, require_phone_sidecar, require_webcam, created_at';
+
+    if (examId) {
+      const { data: exam, error } = await adminSupabase
         .from('exams')
-        .select('*')
-        .eq('created_by', user.id)
-        
-      if (error) throw error
-      return NextResponse.json({ exams })
-    } else {
-      const { data: exams, error } = await supabase
-        .from('exams')
-        .select('*')
-        .eq('is_published', true)
-        .order('created_at', { ascending: false })
+        .select(`${safeColumns}, passcode`)
+        .eq('id', examId)
+        .single();
 
-      if (error) throw error
-      return NextResponse.json({ exams })
+      if (error || !exam || !exam.is_published) {
+        return NextResponse.json({ error: 'Exam not found' }, { status: 404 });
+      }
+
+      const { passcode, ...safeExam } = exam;
+      return NextResponse.json({
+        exam: {
+          ...safeExam,
+          has_passcode: Boolean(passcode && String(passcode).trim() !== '')
+        }
+      });
     }
+
+    const { data: rawExams, error } = await adminSupabase
+      .from('exams')
+      .select(`${safeColumns}, passcode`)
+      .eq('is_published', true)
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+
+    const exams = (rawExams || []).map(({ passcode, ...rest }) => ({
+      ...rest,
+      has_passcode: Boolean(passcode && String(passcode).trim() !== '')
+    }));
+
+    return NextResponse.json({ exams });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function POST(request) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single()
+    const adminSupabase = getAdminClient();
+    const role = await getUserRole(adminSupabase, user);
 
-    if (profile?.role !== 'teacher') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    if (!isInstructorRole(role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await request.json()
-    const { title, description, subject, duration_minutes, start_time, end_time, passcode, max_warnings } = body
+    const body = await request.json();
+    const { title, description, subject, duration_minutes, start_time, end_time, passcode, max_warnings } = body;
 
-    const { data: exam, error } = await supabase
+    const { data: exam, error } = await adminSupabase
       .from('exams')
       .insert({
         title,
@@ -77,81 +116,95 @@ export async function POST(request) {
         created_by: user.id
       })
       .select()
-      .single()
+      .single();
 
-    if (error) throw error
-    return NextResponse.json({ exam })
+    if (error) throw error;
+    return NextResponse.json({ exam });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function PATCH(request) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const body = await request.json()
-    const { id, ...updates } = body
+    const adminSupabase = getAdminClient();
+    const role = await getUserRole(adminSupabase, user);
 
-    if (!id) return NextResponse.json({ error: 'Exam ID required' }, { status: 400 })
+    if (!isInstructorRole(role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
-    const { data: existingExam } = await supabase
+    const body = await request.json();
+    const { id, ...updates } = body;
+
+    if (!id) return NextResponse.json({ error: 'Exam ID required' }, { status: 400 });
+
+    const { data: existingExam } = await adminSupabase
       .from('exams')
       .select('created_by')
       .eq('id', id)
-      .single()
+      .single();
 
-    if (!existingExam || existingExam.created_by !== user.id) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    if (!existingExam || (existingExam.created_by !== user.id && !isAdminRole(role))) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { data: exam, error } = await supabase
+    const { data: exam, error } = await adminSupabase
       .from('exams')
       .update(updates)
       .eq('id', id)
       .select()
-      .single()
+      .single();
 
-    if (error) throw error
-    return NextResponse.json({ exam })
+    if (error) throw error;
+    return NextResponse.json({ exam });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function DELETE(request) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { searchParams } = new URL(request.url)
-    const id = searchParams.get('id')
+    const adminSupabase = getAdminClient();
+    const role = await getUserRole(adminSupabase, user);
 
-    if (!id) return NextResponse.json({ error: 'Exam ID required' }, { status: 400 })
+    if (!isInstructorRole(role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
-    const { data: existingExam } = await supabase
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+
+    if (!id) return NextResponse.json({ error: 'Exam ID required' }, { status: 400 });
+
+    const { data: existingExam } = await adminSupabase
       .from('exams')
       .select('created_by')
       .eq('id', id)
-      .single()
+      .single();
 
-    if (!existingExam || existingExam.created_by !== user.id) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    if (!existingExam || (existingExam.created_by !== user.id && !isAdminRole(role))) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { error } = await supabase
+    const { error } = await adminSupabase
       .from('exams')
       .delete()
-      .eq('id', id)
+      .eq('id', id);
 
-    if (error) throw error
-    return NextResponse.json({ success: true })
+    if (error) throw error;
+    return NextResponse.json({ success: true });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

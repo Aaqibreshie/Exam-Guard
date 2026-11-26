@@ -201,7 +201,7 @@ export default function Signup() {
 
       // Redirect after brief celebration
       setTimeout(() => {
-        if (role === 'teacher') {
+        if (role === 'teacher' || role === 'admin') {
           router.push('/dashboard/teacher');
         } else {
           router.push('/dashboard/student');

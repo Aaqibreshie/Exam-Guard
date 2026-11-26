@@ -1,13 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { createClient as createAdminClient } from '@supabase/supabase-js';
-
-function getAdminClient() {
-  return createAdminClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  );
-}
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
 
 export async function GET(request) {
   try {
@@ -27,14 +20,9 @@ export async function GET(request) {
       return NextResponse.json({ error: 'submission_id or exam_id is required' }, { status: 400 });
     }
 
-    const { data: profile } = await adminSupabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
-
-    const userRole = (user.user_metadata?.role || profile?.role || '').toLowerCase();
-    const isInstructor = userRole === 'teacher' || userRole === 'admin';
+    const userRole = await getUserRole(adminSupabase, user);
+    const isInstructor = isInstructorRole(userRole);
+    const isAdmin = isAdminRole(userRole);
 
     // 1. Fetch submission record
     let submission = null;
@@ -77,12 +65,22 @@ export async function GET(request) {
 
     const targetExamId = submission?.exam_id || examId;
 
-    // 2. Fetch exam details
-    const { data: exam } = await adminSupabase
+    // 2. Fetch exam details (strip passcode from student response)
+    const { data: examRaw } = await adminSupabase
       .from('exams')
       .select('*')
       .eq('id', targetExamId)
       .single();
+
+    if (isInstructor && examRaw && examRaw.created_by !== user.id && !isAdmin) {
+      return NextResponse.json({ error: 'Forbidden: You do not own this exam' }, { status: 403 });
+    }
+
+    let exam = examRaw;
+    if (!isInstructor && examRaw) {
+      const { passcode: _hiddenPasscode, ...safeExam } = examRaw;
+      exam = safeExam;
+    }
 
     // 3. Fetch questions
     const { data: questions, error: qError } = await adminSupabase
@@ -114,11 +112,20 @@ export async function GET(request) {
       let sc = q.starter_code || '';
       let tc = q.test_cases || [];
       let qType = q.question_type || 'mcq';
+      let parsedOptions = q.options;
 
-      if (q.options && typeof q.options === 'object' && !Array.isArray(q.options)) {
-        if (q.options.starter_code) sc = q.options.starter_code;
-        if (q.options.test_cases) tc = q.options.test_cases;
-        if (q.options.is_coding || q.options.starter_code) qType = 'coding';
+      if (typeof parsedOptions === 'string') {
+        try {
+          parsedOptions = JSON.parse(parsedOptions);
+        } catch {
+          parsedOptions = q.options;
+        }
+      }
+
+      if (parsedOptions && typeof parsedOptions === 'object' && !Array.isArray(parsedOptions)) {
+        if (parsedOptions.starter_code) sc = parsedOptions.starter_code;
+        if (parsedOptions.test_cases) tc = parsedOptions.test_cases;
+        if (parsedOptions.is_coding || parsedOptions.starter_code) qType = 'coding';
       }
 
       const a = ansMap[q.id] || {};
@@ -128,17 +135,20 @@ export async function GET(request) {
       let isCorrect = null;
       if (a.is_correct !== undefined && a.is_correct !== null) {
         isCorrect = a.is_correct;
-      } else if (correctAns && studentAns) {
-        isCorrect = String(studentAns).trim().toLowerCase() === String(correctAns).trim().toLowerCase();
       } else if (!studentAns) {
         isCorrect = false;
+      } else if (qType === 'coding' || qType === 'project') {
+        // Pending manual/teacher evaluation
+        isCorrect = null;
+      } else if (correctAns && studentAns) {
+        isCorrect = String(studentAns).trim().toLowerCase() === String(correctAns).trim().toLowerCase();
       }
 
       return {
         id: q.id,
         question_text: q.question_text,
         question_type: qType,
-        options: q.options || null,
+        options: parsedOptions || null,
         starter_code: sc,
         test_cases: tc,
         correct_answer: correctAns,
