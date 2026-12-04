@@ -4,12 +4,13 @@ import { useState, useEffect, use } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import CodeEditor from '@/components/CodeEditor';
+import { LANGUAGE_STARTER_TEMPLATES } from '@/lib/code-harness';
 
 export default function PracticeIDEPage({ params }) {
   const unwrappedParams = use(params);
   const qId = unwrappedParams.id;
   
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [question, setQuestion] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -21,29 +22,36 @@ export default function PracticeIDEPage({ params }) {
   const [userId, setUserId] = useState(null);
 
   useEffect(() => {
-    fetchQuestion();
-  }, [qId]);
+    let active = true;
+    async function fetchQuestion() {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (active) setUserId(user?.id);
 
-  async function fetchQuestion() {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      setUserId(user?.id);
+        const { data, error: fetchErr } = await supabase
+          .from('question_bank')
+          .select('*')
+          .eq('id', qId)
+          .single();
 
-      const { data, error: fetchErr } = await supabase
-        .from('question_bank')
-        .select('*')
-        .eq('id', qId)
-        .single();
-
-      if (fetchErr) throw fetchErr;
-      setQuestion(data);
-      setCode(data.starter_code || '// Write your solution here');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+        if (fetchErr) throw fetchErr;
+        if (!active) return;
+        const resolvedLang = data.options?.language || 'javascript';
+        setQuestion(data);
+        setCode(data.starter_code || LANGUAGE_STARTER_TEMPLATES[resolvedLang] || '// Write your solution here');
+      } catch (err) {
+        if (active) setError(err.message);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
-  }
+    fetchQuestion();
+    return () => {
+      active = false;
+    };
+  }, [qId, supabase]);
+
+  const activeLanguage = question?.options?.language || 'javascript';
 
   const handleSubmit = async () => {
     setSubmitting(true);
@@ -58,7 +66,7 @@ export default function PracticeIDEPage({ params }) {
       if (question.question_type === 'coding' || question.question_type === 'project') {
         const payload = {
           code,
-          language: question.options?.language || 'python',
+          language: activeLanguage,
           test_cases: question.test_cases || []
         };
         
@@ -234,12 +242,14 @@ export default function PracticeIDEPage({ params }) {
         {/* Right Pane: Code Editor */}
         <div style={{ flex: '1', display: 'flex', flexDirection: 'column' }}>
           <div style={{ background: '#1e293b', padding: '8px 16px', color: '#94a3b8', fontSize: '0.85rem', borderBottom: '1px solid #334155' }}>
-            Editor ({question.options?.language || 'Text'})
+            Editor ({(question.question_type === 'coding' || question.question_type === 'project') ? activeLanguage : 'Text'})
           </div>
           <div style={{ flex: 1, overflow: 'hidden' }}>
             <CodeEditor
               initialCode={code}
-              language={question.options?.language || 'javascript'}
+              starterCode={question.starter_code || LANGUAGE_STARTER_TEMPLATES[activeLanguage] || ''}
+              testCases={question.test_cases || []}
+              language={activeLanguage}
               onChange={setCode}
             />
           </div>

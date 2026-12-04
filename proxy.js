@@ -5,7 +5,7 @@ const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supa
 const supabaseUrl = rawUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
-export async function middleware(request) {
+export async function proxy(request) {
   let response = NextResponse.next({
     request: { headers: request.headers },
   });
@@ -73,7 +73,7 @@ export async function middleware(request) {
       }
     }
   } catch (err) {
-    console.error('Middleware execution error:', err);
+    console.error('Proxy execution error:', err);
   }
 
   return response;

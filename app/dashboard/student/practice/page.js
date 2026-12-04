@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 
 export default function PracticeArenaPage() {
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [questions, setQuestions] = useState([]);
   const [attempts, setAttempts] = useState(new Set());
   const [loading, setLoading] = useState(true);
@@ -17,41 +17,46 @@ export default function PracticeArenaPage() {
   const [filterStatus, setFilterStatus] = useState(''); // 'solved', 'unsolved'
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    let active = true;
+    async function fetchData() {
+      try {
+        setLoading(true);
+        const { data: { user } } = await supabase.auth.getUser();
 
-  async function fetchData() {
-    try {
-      setLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
+        // 1. Fetch Question Bank
+        const { data: qbData, error: qbErr } = await supabase
+          .from('question_bank')
+          .select('id, question, question_type, subject, difficulty, points, created_at')
+          .order('created_at', { ascending: false });
 
-      // 1. Fetch Question Bank
-      const { data: qbData, error: qbErr } = await supabase
-        .from('question_bank')
-        .select('id, question, question_type, subject, difficulty, points, created_at')
-        .order('created_at', { ascending: false });
+        if (qbErr) throw qbErr;
 
-      if (qbErr) throw qbErr;
+        // 2. Fetch User's Attempts to see what they solved
+        const { data: attData, error: attErr } = await supabase
+          .from('practice_attempts')
+          .select('question_id')
+          .eq('student_id', user.id)
+          .eq('is_correct', true);
 
-      // 2. Fetch User's Attempts to see what they solved
-      const { data: attData, error: attErr } = await supabase
-        .from('practice_attempts')
-        .select('question_id')
-        .eq('student_id', user.id)
-        .eq('is_correct', true);
+        if (attErr) throw attErr;
 
-      if (attErr) throw attErr;
-
-      const solvedSet = new Set(attData.map(a => a.question_id));
-      
-      setQuestions(qbData || []);
-      setAttempts(solvedSet);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+        const solvedSet = new Set(attData.map(a => a.question_id));
+        
+        if (active) {
+          setQuestions(qbData || []);
+          setAttempts(solvedSet);
+        }
+      } catch (err) {
+        if (active) setError(err.message);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
-  }
+    fetchData();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
 
   const getDifficultyColor = (diff) => {
     switch ((diff || 'Medium').toLowerCase()) {

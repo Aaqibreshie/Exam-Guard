@@ -11,7 +11,7 @@ import { ConfirmModal, AlertModal } from '@/components/Modal';
 
 export default function TakeExamPage({ params }) {
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const resolvedParams = use(params);
   const examId = resolvedParams.id;
 
@@ -326,23 +326,37 @@ export default function TakeExamPage({ params }) {
     if (examStarted || isCompleted || !exam || exam.require_webcam === false) return;
 
     let cancelled = false;
+    let permissionStatus = null;
     if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
       navigator.permissions
         .query({ name: 'camera' })
         .then((status) => {
           if (cancelled) return;
-          if (status.state === 'granted') {
-            verifyCameraAccess();
-          } else if (status.state === 'denied') {
-            setCameraCheckStatus('denied');
-            setCameraCheckError('Camera access is currently blocked in browser settings.');
-          }
+          permissionStatus = status;
+          const syncPermissionState = () => {
+            if (cancelled) return;
+            if (status.state === 'granted') {
+              verifyCameraAccess();
+            } else if (status.state === 'denied') {
+              stopPreflightStream();
+              setCameraCheckStatus('denied');
+              setCameraCheckError('Camera access is currently blocked in browser settings.');
+            } else {
+              setCameraCheckStatus('idle');
+              setCameraCheckError('');
+            }
+          };
+          syncPermissionState();
+          status.onchange = syncPermissionState;
         })
         .catch(() => {});
     }
 
     return () => {
       cancelled = true;
+      if (permissionStatus) {
+        permissionStatus.onchange = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exam, examStarted, isCompleted]);
@@ -357,7 +371,7 @@ export default function TakeExamPage({ params }) {
         supabase.removeChannel(sidecarChannelRef.current);
       }
     };
-  }, []);
+  }, [supabase]);
 
   // Background Auto-Save Heartbeat
   useEffect(() => {
@@ -1108,6 +1122,7 @@ export default function TakeExamPage({ params }) {
               gap: '20px',
               flexWrap: 'wrap'
             }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img 
                 src={qrCodeUrl} 
                 alt="Scan to connect Phone Camera Sidecar" 

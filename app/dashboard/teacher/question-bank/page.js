@@ -1,13 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getSubjectStyling } from '@/lib/subject-helpers';
 import { ConfirmModal, AlertModal } from '@/components/Modal';
 import { autoDetectAndParse } from '@/lib/question-parser';
+import {
+  LANGUAGE_SAMPLE_TEST_CASES,
+  LANGUAGE_STARTER_TEMPLATES,
+} from '@/lib/code-harness';
 
 export default function QuestionBankPage() {
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -24,16 +28,17 @@ export default function QuestionBankPage() {
   const [qAnswer, setQAnswer] = useState('');
   const [qPoints, setQPoints] = useState(1);
   const [qSubject, setQSubject] = useState('General');
+  const [qLanguage, setQLanguage] = useState('javascript');
+  const [qStarterCode, setQStarterCode] = useState(LANGUAGE_STARTER_TEMPLATES.javascript);
+  const [qTestCases, setQTestCases] = useState(
+    LANGUAGE_SAMPLE_TEST_CASES.javascript.map((tc) => ({ ...tc }))
+  );
   const [addLoading, setAddLoading] = useState(false);
 
-  useEffect(() => {
-    fetchQuestions();
-  }, []);
-
-  async function fetchQuestions() {
+  const fetchQuestions = useCallback(async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      setUserId(user.id);
+      if (user) setUserId(user.id);
 
       const { data, error: fetchErr } = await supabase
         .from('question_bank')
@@ -47,7 +52,11 @@ export default function QuestionBankPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [supabase]);
+
+  useEffect(() => {
+    fetchQuestions();
+  }, [fetchQuestions]);
   // Bulk Import State
   const [creationMode, setCreationMode] = useState('single'); // 'single' | 'bulk'
   const [bulkInput, setBulkInput] = useState('');
@@ -98,12 +107,13 @@ export default function QuestionBankPage() {
       }
 
       const toInsert = parsed.map((q, i) => {
-        let qLanguage = 'python';
-        if (qSubject && qSubject.toLowerCase().includes('javascript')) qLanguage = 'javascript';
-        if (qSubject && qSubject.toLowerCase().includes('java') && !qSubject.toLowerCase().includes('script')) qLanguage = 'java';
+        let inferredLang = 'python';
+        if (qSubject && qSubject.toLowerCase().includes('javascript')) inferredLang = 'javascript';
+        if (qSubject && qSubject.toLowerCase().includes('java') && !qSubject.toLowerCase().includes('script')) inferredLang = 'java';
         
         const isCodeType = q.question_type === 'coding' || q.question_type === 'project';
-        const finalOptions = isCodeType ? { language: qLanguage } : (q.options || null);
+        const resolvedLang = q.options?.language || q.language || inferredLang;
+        const finalOptions = isCodeType ? { language: resolvedLang } : (q.options || null);
 
         return {
           created_by: userId,
@@ -149,30 +159,63 @@ export default function QuestionBankPage() {
     reader.readAsText(file);
   };
 
+  const resetForm = (lang = 'javascript') => {
+    setEditingQuestion(null);
+    setQType('mcq');
+    setQText('');
+    setQOptions(['', '', '', '']);
+    setQAnswer('');
+    setQPoints(1);
+    setQSubject('General');
+    setQLanguage(lang);
+    setQStarterCode(LANGUAGE_STARTER_TEMPLATES[lang] || LANGUAGE_STARTER_TEMPLATES.javascript);
+    setQTestCases(
+      (LANGUAGE_SAMPLE_TEST_CASES[lang] || LANGUAGE_SAMPLE_TEST_CASES.javascript).map((tc) => ({ ...tc }))
+    );
+  };
+
+  const buildQuestionPayload = () => {
+    let finalOptions = null;
+    let validTestCases = [];
+
+    if (qType === 'mcq') {
+      const filledOptions = qOptions.filter(o => o.trim() !== '');
+      if (filledOptions.length < 2) throw new Error("MCQ needs at least 2 options.");
+      if (!qAnswer) throw new Error("Please select the correct answer.");
+      finalOptions = filledOptions;
+    } else if (qType === 'coding' || qType === 'project') {
+      finalOptions = { language: qLanguage };
+      validTestCases = qTestCases
+        .map((tc, idx) => ({
+          input: String(tc?.input ?? ''),
+          expected_output: String(tc?.expected_output ?? tc?.expected ?? ''),
+          description: tc?.description || `Test Case #${idx + 1}`,
+          hidden: Boolean(tc?.hidden),
+        }))
+        .filter((tc) => tc.input.trim() || tc.expected_output.trim());
+    }
+
+    const isCodeType = qType === 'coding' || qType === 'project';
+    return {
+      question: qText.trim(),
+      question_type: qType,
+      options: finalOptions,
+      correct_answer: qType === 'mcq' ? qAnswer : (qType === 'short_answer' ? qAnswer.trim() : null),
+      points: parseInt(qPoints, 10) || 1,
+      subject: qSubject.trim() || 'General',
+      starter_code: isCodeType ? qStarterCode : null,
+      test_cases: isCodeType ? validTestCases : [],
+    };
+  };
+
   const handleAddQuestion = async (e) => {
     e.preventDefault();
     setAddLoading(true);
-    
-    try {
-      let finalOptions = null;
-      
-      if (qType === 'mcq') {
-        const filledOptions = qOptions.filter(o => o.trim() !== '');
-        if (filledOptions.length < 2) throw new Error("MCQ needs at least 2 options.");
-        if (!qAnswer) throw new Error("Please select the correct answer.");
-        finalOptions = filledOptions;
-      } else if (qType === 'coding') {
-        finalOptions = { language: 'python' }; // Default for now
-      }
 
+    try {
       const newQ = {
         created_by: userId,
-        question: qText,
-        question_type: qType,
-        options: finalOptions,
-        correct_answer: qType === 'mcq' ? qAnswer : (qType === 'short_answer' ? qAnswer : null),
-        points: qPoints,
-        subject: qSubject
+        ...buildQuestionPayload(),
       };
 
       const { error: insErr } = await supabase
@@ -180,13 +223,9 @@ export default function QuestionBankPage() {
         .insert([newQ]);
 
       if (insErr) throw insErr;
-      
+
       setShowAddModal(false);
-      setQText('');
-      setQOptions(['', '', '', '']);
-      setQAnswer('');
-      setQSubject('General');
-      
+      resetForm();
       fetchQuestions();
     } catch (err) {
       showAlert(err.message, 'Error', true);
@@ -195,21 +234,41 @@ export default function QuestionBankPage() {
     }
   };
 
-
   const [editingQuestion, setEditingQuestion] = useState(null);
 
   const startEdit = (q) => {
     setEditingQuestion(q);
     setQType(q.question_type);
     setQText(q.question);
-    
+
     if (q.question_type === 'mcq') {
       const opts = q.options || [];
       setQOptions([opts[0] || '', opts[1] || '', opts[2] || '', opts[3] || '']);
     } else {
       setQOptions(['', '', '', '']);
     }
-    
+
+    if (q.question_type === 'coding' || q.question_type === 'project') {
+      const lang = q.options?.language || 'javascript';
+      const rawTests = Array.isArray(q.test_cases) ? q.test_cases : [];
+      setQLanguage(lang);
+      setQStarterCode(q.starter_code ?? LANGUAGE_STARTER_TEMPLATES[lang] ?? '');
+      setQTestCases(
+        rawTests.length > 0
+          ? rawTests.map((tc, idx) => ({
+              input: String(tc?.input ?? ''),
+              expected_output: String(tc?.expected_output ?? tc?.expected ?? ''),
+              description: tc?.description || `Test Case #${idx + 1}`,
+              hidden: Boolean(tc?.hidden),
+            }))
+          : (LANGUAGE_SAMPLE_TEST_CASES[lang] || LANGUAGE_SAMPLE_TEST_CASES.javascript).map((tc) => ({ ...tc }))
+      );
+    } else {
+      setQLanguage('javascript');
+      setQStarterCode(LANGUAGE_STARTER_TEMPLATES.javascript);
+      setQTestCases(LANGUAGE_SAMPLE_TEST_CASES.javascript.map((tc) => ({ ...tc })));
+    }
+
     setQAnswer(q.correct_answer || '');
     setQPoints(q.points);
     setQSubject(q.subject || 'General');
@@ -221,47 +280,27 @@ export default function QuestionBankPage() {
     e.preventDefault();
     setAddLoading(true);
     try {
-      let finalOptions = null;
-      if (qType === 'mcq') {
-        const filledOptions = qOptions.filter(o => o.trim() !== '');
-        if (filledOptions.length < 2) throw new Error("MCQ needs at least 2 options.");
-        if (!qAnswer) throw new Error("Please select the correct answer.");
-        finalOptions = filledOptions;
-      } else if (qType === 'coding') {
-        finalOptions = editingQuestion.options || { language: 'python' };
-      }
-
-      const updatedQ = {
-        question: qText,
-        question_type: qType,
-        options: finalOptions,
-        correct_answer: qType === 'mcq' ? qAnswer : (qType === 'short_answer' ? qAnswer : null),
-        points: qPoints,
-        subject: qSubject
-      };
+      const updatedQ = buildQuestionPayload();
 
       const { error: updErr, data: updData } = await supabase
         .from('question_bank')
         .update(updatedQ)
         .eq('id', editingQuestion.id)
         .select();
-        
+
       if (updData && updData.length === 0) {
         showAlert("Warning: 0 rows were updated. You might not have permission to edit this question (e.g., if another teacher created it).", 'Permission Denied', true);
       }
 
       if (updErr) throw updErr;
-      
+
+      const updatedId = editingQuestion.id;
       setShowAddModal(false);
-      setEditingQuestion(null);
-      setQText('');
-      setQOptions(['', '', '', '']);
-      setQAnswer('');
-      setQSubject('General');
-      
+      resetForm();
+
       // Update state with exact DB return to avoid cache issues
       if (updData && updData.length > 0) {
-        setQuestions(prev => prev.map(q => q.id === editingQuestion.id ? updData[0] : q));
+        setQuestions(prev => prev.map(q => q.id === updatedId ? updData[0] : q));
       }
     } catch (err) {
       showAlert(err.message, 'Error', true);
@@ -296,7 +335,14 @@ export default function QuestionBankPage() {
           <h1 className="dashboard-title" style={{ display: "flex", alignItems: "center", gap: "12px" }}><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#059669" }}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg> Global Question Bank</h1>
           <p className="dashboard-subtitle">Manage reusable questions for all your future exams.</p>
         </div>
-        <button className="btn btn-primary btn-md" onClick={() => setShowAddModal(true)}>
+        <button
+          className="btn btn-primary btn-md"
+          onClick={() => {
+            resetForm();
+            setCreationMode('single');
+            setShowAddModal(true);
+          }}
+        >
           ➕ Add to Bank
         </button>
       </div>
@@ -318,7 +364,16 @@ export default function QuestionBankPage() {
               >
                 <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg><span>Bulk Import</span></div>
               </button>
-              <button onClick={() => setShowAddModal(false)} className="btn btn-ghost btn-sm" style={{ marginLeft: '12px' }}>Cancel</button>
+              <button
+                onClick={() => {
+                  setShowAddModal(false);
+                  resetForm();
+                }}
+                className="btn btn-ghost btn-sm"
+                style={{ marginLeft: '12px' }}
+              >
+                Cancel
+              </button>
             </div>
           </div>
           
@@ -364,7 +419,7 @@ export default function QuestionBankPage() {
                 <select className="form-input" value={qType} onChange={e => setQType(e.target.value)}>
                   <option value="mcq">Multiple Choice</option>
                   <option value="short_answer">Short Answer</option>
-                  <option value="coding">Live Coding (Python)</option>
+                  <option value="coding">Live Coding (Multi-Language)</option>
                 </select>
               </div>
               <div className="form-group">
@@ -411,6 +466,129 @@ export default function QuestionBankPage() {
               <div className="form-group">
                 <label className="form-label">Exact Correct Answer</label>
                 <input className="form-input" value={qAnswer} onChange={e => setQAnswer(e.target.value)} required />
+              </div>
+            )}
+
+            {(qType === 'coding' || qType === 'project') && (
+              <div style={{ background: '#f8fafc', padding: '18px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
+                <div className="form-group" style={{ maxWidth: '280px' }}>
+                  <label className="form-label">Programming Language</label>
+                  <select
+                    className="form-input"
+                    value={qLanguage}
+                    onChange={(e) => {
+                      const nextLang = e.target.value;
+                      const prevStarter = LANGUAGE_STARTER_TEMPLATES[qLanguage] || '';
+                      if (!qStarterCode.trim() || qStarterCode === prevStarter) {
+                        setQStarterCode(LANGUAGE_STARTER_TEMPLATES[nextLang] || '');
+                      }
+                      const prevSamples = LANGUAGE_SAMPLE_TEST_CASES[qLanguage] || [];
+                      if (
+                        qTestCases.length === 0 ||
+                        (qTestCases.length === prevSamples.length &&
+                          qTestCases.every((tc, idx) =>
+                            tc.input === prevSamples[idx]?.input &&
+                            tc.expected_output === prevSamples[idx]?.expected_output
+                          ))
+                      ) {
+                        setQTestCases((LANGUAGE_SAMPLE_TEST_CASES[nextLang] || []).map((tc) => ({ ...tc })));
+                      }
+                      setQLanguage(nextLang);
+                    }}
+                  >
+                    <option value="javascript">JavaScript (Node.js)</option>
+                    <option value="python">Python 3</option>
+                    <option value="java">Java</option>
+                    <option value="cpp">C++</option>
+                    <option value="c">C</option>
+                    <option value="rust">Rust</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Starter Code</label>
+                  <textarea
+                    className="form-input"
+                    rows="5"
+                    value={qStarterCode}
+                    onChange={(e) => setQStarterCode(e.target.value)}
+                    style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <label className="form-label" style={{ marginBottom: 0 }}>Test Cases ({qTestCases.length})</label>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setQTestCases([...qTestCases, { input: '', expected_output: '', description: `Test Case #${qTestCases.length + 1}`, hidden: false }])}
+                  >
+                    + Add Test Case
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gap: '10px' }}>
+                  {qTestCases.map((tc, idx) => (
+                    <div key={idx} style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569' }}>Test Case #{idx + 1}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <label style={{ fontSize: '0.78rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(tc.hidden)}
+                              onChange={(e) => {
+                                const updated = [...qTestCases];
+                                updated[idx] = { ...updated[idx], hidden: e.target.checked };
+                                setQTestCases(updated);
+                              }}
+                            />
+                            Hidden
+                          </label>
+                          {qTestCases.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setQTestCases(qTestCases.filter((_, i) => i !== idx))}
+                              style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                        <div>
+                          <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginBottom: '2px' }}>Input / Args:</span>
+                          <input
+                            type="text"
+                            className="form-input"
+                            style={{ padding: '6px 10px', fontSize: '0.8rem', fontFamily: 'monospace' }}
+                            value={tc.input ?? ''}
+                            onChange={(e) => {
+                              const updated = [...qTestCases];
+                              updated[idx] = { ...updated[idx], input: e.target.value };
+                              setQTestCases(updated);
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginBottom: '2px' }}>Expected Output:</span>
+                          <input
+                            type="text"
+                            className="form-input"
+                            style={{ padding: '6px 10px', fontSize: '0.8rem', fontFamily: 'monospace' }}
+                            value={tc.expected_output ?? tc.expected ?? ''}
+                            onChange={(e) => {
+                              const updated = [...qTestCases];
+                              updated[idx] = { ...updated[idx], expected_output: e.target.value };
+                              setQTestCases(updated);
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

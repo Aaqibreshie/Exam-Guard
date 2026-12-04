@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 
 export default function StudentResults() {
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandedSubId, setExpandedSubId] = useState(null);
@@ -13,38 +13,41 @@ export default function StudentResults() {
   const [loadingBreakdown, setLoadingBreakdown] = useState({});
 
   useEffect(() => {
+    let active = true;
+    const fetchResults = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !active) return;
+
+        const { data: submissions, error } = await supabase
+          .from('submissions')
+          .select(`
+            *,
+            exams (
+              id,
+              title,
+              subject,
+              total_marks,
+              is_published
+            )
+          `)
+          .eq('student_id', user.id)
+          .in('status', ['submitted', 'expelled'])
+          .order('submitted_at', { ascending: false });
+
+        if (error) throw error;
+        if (active) setResults(submissions || []);
+      } catch (err) {
+        console.error('Error loading results:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
     fetchResults();
-  }, []);
-
-  const fetchResults = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      const { data: submissions, error } = await supabase
-        .from('submissions')
-        .select(`
-          *,
-          exams (
-            id,
-            title,
-            subject,
-            total_marks,
-            is_published
-          )
-        `)
-        .eq('student_id', user.id)
-        .in('status', ['submitted', 'expelled'])
-        .order('submitted_at', { ascending: false });
-
-      if (error) throw error;
-      setResults(submissions || []);
-    } catch (err) {
-      console.error('Error loading results:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
 
   const toggleBreakdown = async (subId, examId) => {
     if (expandedSubId === subId) {

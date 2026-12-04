@@ -84,19 +84,19 @@ export default async function TeacherDashboard() {
     });
   }
 
-  // Question Stats placeholder (we can fetch this if needed, but for now we will just use a mock or fetch if answers exist)
+  // Question Stats scoped strictly to this teacher's exams
   let questionStats = [];
-  if (totalExams > 0) {
+  if (totalExams > 0 && examIds.length > 0) {
     const { data: answers } = await supabase
       .from('answers')
-      .select('is_correct, question_id, questions(question_text, exam_id)')
-      .limit(1000);
+      .select('is_correct, question_id, questions!inner(question_text, exam_id)')
+      .in('questions.exam_id', examIds)
+      .limit(2000);
       
     if (answers && answers.length > 0) {
       const qStats = {};
       answers.forEach(ans => {
-        // filter out answers not belonging to teacher's exams
-        if (ans.questions && examIds.includes(ans.questions.exam_id)) {
+        if (ans.questions) {
           const qid = ans.question_id;
           if (!qStats[qid]) {
             qStats[qid] = {

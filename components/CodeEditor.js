@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
 import { runTestCases } from '@/lib/code-runner';
 import { ConfirmModal } from '@/components/Modal';
@@ -23,10 +23,12 @@ export default function CodeEditor({
   const [testResults, setTestResults] = useState(null);
   const [activeTab, setActiveTab] = useState('tests'); // 'tests' | 'console'
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const codeRef = useRef(code);
+  codeRef.current = code;
 
   // Sync internal state if initialCode changes
   useEffect(() => {
-    if (initialCode !== undefined && initialCode !== code) {
+    if (initialCode !== undefined && initialCode !== codeRef.current) {
       setCode(initialCode || starterCode || '');
     }
   }, [initialCode, starterCode]);

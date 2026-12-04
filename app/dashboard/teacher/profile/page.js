@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 
 export default function TeacherProfilePage() {
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [profile, setProfile] = useState(null);
   const [stats, setStats] = useState({ totalExams: 0, totalSubmissions: 0 });
   const [loading, setLoading] = useState(true);
@@ -18,42 +18,45 @@ export default function TeacherProfilePage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
+    const fetchData = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !active) return;
+
+        // Get profile
+        const { data: profileData } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', user.id)
+          .single();
+          
+        if (profileData && active) {
+          setProfile({ ...profileData, email: user.email });
+          setFullName(profileData.full_name || '');
+        }
+
+        // Get stats
+        const { data: exams } = await supabase
+          .from('exams')
+          .select('id, submissions(id)')
+          .eq('created_by', user.id);
+
+        if (exams && active) {
+          const totalSubs = exams.reduce((acc, curr) => acc + (curr.submissions?.length || 0), 0);
+          setStats({ totalExams: exams.length, totalSubmissions: totalSubs });
+        }
+      } catch (err) {
+        console.error('Error fetching profile data:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
     fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      // Get profile
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single();
-        
-      if (profileData) {
-        setProfile({ ...profileData, email: user.email });
-        setFullName(profileData.full_name || '');
-      }
-
-      // Get stats
-      const { data: exams } = await supabase
-        .from('exams')
-        .select('id, submissions(id)')
-        .eq('created_by', user.id);
-
-      if (exams) {
-        const totalSubs = exams.reduce((acc, curr) => acc + (curr.submissions?.length || 0), 0);
-        setStats({ totalExams: exams.length, totalSubmissions: totalSubs });
-      }
-    } catch (err) {
-      console.error('Error fetching profile data:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();

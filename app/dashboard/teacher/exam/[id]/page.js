@@ -12,7 +12,7 @@ import BankImportModal from '@/components/BankImportModal';
 export default function TeacherExamDetailPage({ params }) {
   const { id } = use(params);
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
 
   const [exam, setExam] = useState(null);
   const [questions, setQuestions] = useState([]);
@@ -56,9 +56,84 @@ export default function TeacherExamDetailPage({ params }) {
   const [error, setError] = useState('');
   const [notification, setNotification] = useState({ message: '', type: 'success' });
 
+  const showNotification = (msg, type = 'success') => {
+    setNotification({ message: msg, type });
+    setTimeout(() => setNotification({ message: '', type: 'success' }), 4500);
+  };
+
   useEffect(() => {
+    let active = true;
+    const fetchExamAndData = async () => {
+      try {
+        setLoading(true);
+        // 1. Fetch Exam
+        const { data: examData, error: examErr } = await supabase
+          .from('exams')
+          .select('*')
+          .eq('id', id)
+          .single();
+        if (examErr) throw examErr;
+        if (!active) return;
+        setExam(examData);
+        setAccessType(examData.access_type || 'all');
+        setAllowedBatch(examData.allowed_batch || 'Batch 1 (Morning)');
+        setRequirePhoneSidecar(examData.require_phone_sidecar || false);
+
+        // 2. Fetch Questions
+        const { data: qData, error: qErr } = await supabase
+          .from('questions')
+          .select('*')
+          .eq('exam_id', id)
+          .order('order_index', { ascending: true });
+        if (qErr) throw qErr;
+
+        const normalizedQData = (qData || []).map(q => {
+          let sc = q.starter_code || '';
+          let tc = q.test_cases || [];
+          let qType = q.question_type;
+          if (q.options && typeof q.options === 'object' && !Array.isArray(q.options)) {
+            if (q.options.starter_code) sc = q.options.starter_code;
+            if (q.options.test_cases) tc = q.options.test_cases;
+            if (q.options.is_coding || q.options.starter_code) qType = 'coding';
+          }
+          return { ...q, question_type: qType, starter_code: sc, test_cases: tc };
+        });
+        if (!active) return;
+        setQuestions(normalizedQData);
+
+        // 3. Fetch Registered Students for this subject track
+        const { data: studentList, error: studentErr } = await supabase
+          .from('profiles')
+          .select('id, full_name, batch, subject, created_at')
+          .eq('role', 'student')
+          .eq('subject', examData.subject);
+
+        if (studentErr) throw studentErr;
+        if (!active) return;
+        setStudents(studentList || []);
+
+        // 4. Fetch already assigned candidates for this exam
+        const { data: candidateData } = await supabase
+          .from('exam_candidates')
+          .select('student_id')
+          .eq('exam_id', id);
+
+        if (candidateData && candidateData.length > 0 && active) {
+          setSelectedCandidateIds(new Set(candidateData.map(c => c.student_id)));
+        }
+
+      } catch (err) {
+        console.error(err);
+        if (active) setError(err.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
     fetchExamAndData();
-  }, [id]);
+    return () => {
+      active = false;
+    };
+  }, [id, supabase]);
 
   useEffect(() => {
     if (bulkInput.trim()) {
@@ -72,75 +147,6 @@ export default function TeacherExamDetailPage({ params }) {
       setParsedPreview([]);
     }
   }, [bulkInput]);
-
-  const showNotification = (msg, type = 'success') => {
-    setNotification({ message: msg, type });
-    setTimeout(() => setNotification({ message: '', type: 'success' }), 4500);
-  };
-
-  const fetchExamAndData = async () => {
-    try {
-      setLoading(true);
-      // 1. Fetch Exam
-      const { data: examData, error: examErr } = await supabase
-        .from('exams')
-        .select('*')
-        .eq('id', id)
-        .single();
-      if (examErr) throw examErr;
-      setExam(examData);
-      setAccessType(examData.access_type || 'all');
-      setAllowedBatch(examData.allowed_batch || 'Batch 1 (Morning)');
-      setRequirePhoneSidecar(examData.require_phone_sidecar || false);
-
-      // 2. Fetch Questions
-      const { data: qData, error: qErr } = await supabase
-        .from('questions')
-        .select('*')
-        .eq('exam_id', id)
-        .order('order_index', { ascending: true });
-      if (qErr) throw qErr;
-
-      const normalizedQData = (qData || []).map(q => {
-        let sc = q.starter_code || '';
-        let tc = q.test_cases || [];
-        let qType = q.question_type;
-        if (q.options && typeof q.options === 'object' && !Array.isArray(q.options)) {
-          if (q.options.starter_code) sc = q.options.starter_code;
-          if (q.options.test_cases) tc = q.options.test_cases;
-          if (q.options.is_coding || q.options.starter_code) qType = 'coding';
-        }
-        return { ...q, question_type: qType, starter_code: sc, test_cases: tc };
-      });
-      setQuestions(normalizedQData);
-
-      // 3. Fetch Registered Students for this subject track
-      const { data: studentList, error: studentErr } = await supabase
-        .from('profiles')
-        .select('id, full_name, batch, subject, created_at')
-        .eq('role', 'student')
-        .eq('subject', examData.subject);
-        
-      if (studentErr) throw studentErr;
-      setStudents(studentList || []);
-
-      // 4. Fetch already assigned candidates for this exam
-      const { data: candidateData } = await supabase
-        .from('exam_candidates')
-        .select('student_id')
-        .eq('exam_id', id);
-
-      if (candidateData && candidateData.length > 0) {
-        setSelectedCandidateIds(new Set(candidateData.map(c => c.student_id)));
-      }
-
-    } catch (err) {
-      console.error(err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleTogglePublish = async () => {
     try {
@@ -266,7 +272,13 @@ export default function TeacherExamDetailPage({ params }) {
         correctAnswer = shortAnswerCorrect.trim();
         if (!correctAnswer) throw new Error("Please specify the correct answer for automated scoring.");
       } else if (qType === 'project' || qType === 'coding') {
-        validTestCases = testCases.filter(tc => tc.input.trim() || tc.expected_output.trim());
+        validTestCases = testCases
+          .map((tc) => ({
+            ...tc,
+            input: String(tc?.input ?? ''),
+            expected_output: String(tc?.expected_output ?? tc?.expected ?? ''),
+          }))
+          .filter((tc) => tc.input.trim() || tc.expected_output.trim());
       }
 
       const points = parseInt(qPoints) || 1;
@@ -346,10 +358,10 @@ export default function TeacherExamDetailPage({ params }) {
       setMcqOptions(['', '', '', '']);
       setMcqCorrect(0);
       setShortAnswerCorrect('');
-      setStarterCode("function solution(arr) {\n  // Write your code here\n  return arr;\n}");
-      setTestCases([
-        { input: '[1, 2, 3]', expected_output: '[3, 2, 1]', description: 'Sample Test Case 1', hidden: false }
-      ]);
+      setStarterCode(LANGUAGE_STARTER_TEMPLATES[qLanguage] || LANGUAGE_STARTER_TEMPLATES.javascript);
+      setTestCases(
+        (LANGUAGE_SAMPLE_TEST_CASES[qLanguage] || LANGUAGE_SAMPLE_TEST_CASES.javascript).map((tc) => ({ ...tc }))
+      );
       setQPoints(1);
     } catch (err) {
       showNotification(err.message, 'error');
@@ -391,14 +403,26 @@ export default function TeacherExamDetailPage({ params }) {
       setShortAnswerCorrect('');
     }
     
-    if (q.question_type === 'project' && q.options?.is_coding) {
-      setQLanguage(q.options?.language || 'javascript');
-      setStarterCode(q.starter_code || '');
-      setTestCases(q.test_cases || []);
+    const isCodingQuestion = q.question_type === 'coding' || q.question_type === 'project';
+    if (isCodingQuestion) {
+      const lang = q.options?.language || 'javascript';
+      const rawTests = Array.isArray(q.test_cases) && q.test_cases.length > 0
+        ? q.test_cases
+        : (q.options?.test_cases || []);
+      setQLanguage(lang);
+      setStarterCode(q.starter_code ?? q.options?.starter_code ?? LANGUAGE_STARTER_TEMPLATES[lang] ?? '');
+      setTestCases(
+        rawTests.map((tc, idx) => ({
+          input: String(tc?.input ?? ''),
+          expected_output: String(tc?.expected_output ?? tc?.expected ?? ''),
+          description: tc?.description || `Test Case #${idx + 1}`,
+          hidden: Boolean(tc?.hidden),
+        }))
+      );
     } else {
       setQLanguage('javascript');
-      setStarterCode("function solution(arr) {\n  // Write your code here\n  return arr;\n}");
-      setTestCases([{ input: '[1, 2, 3]', expected_output: '[3, 2, 1]', description: 'Sample Test Case 1', hidden: false }]);
+      setStarterCode(LANGUAGE_STARTER_TEMPLATES.javascript);
+      setTestCases(LANGUAGE_SAMPLE_TEST_CASES.javascript.map((tc) => ({ ...tc })));
     }
     
     window.scrollTo({ top: 300, behavior: 'smooth' });
@@ -1021,8 +1045,13 @@ Points: 2`);
             {creationMode === 'bank' && (
               <BankImportModal 
                 examId={exam.id} 
-                examSubject={exam.subject} 
-                onImportSuccess={(newQuestions) => {
+                examSubject={exam.subject}
+                nextOrderIndex={questions.length}
+                onImportSuccess={async (newQuestions) => {
+                  const addedPoints = newQuestions.reduce((sum, item) => sum + (parseInt(item.points, 10) || 1), 0);
+                  const updatedMarks = (exam.total_marks || 0) + addedPoints;
+                  await supabase.from('exams').update({ total_marks: updatedMarks }).eq('id', id);
+                  setExam({ ...exam, total_marks: updatedMarks });
                   setQuestions([...questions, ...newQuestions]);
                   setCreationMode('single');
                   showNotification(`🎉 Successfully imported ${newQuestions.length} questions from the bank!`);
@@ -1334,7 +1363,7 @@ Points: 2`);
                                 <input
                                   type="text"
                                   placeholder="e.g. [3, 2, 1] or 30"
-                                  value={tc.expected_output}
+                                  value={tc.expected_output ?? tc.expected ?? ''}
                                   onChange={(e) => handleUpdateTestCase(idx, 'expected_output', e.target.value)}
                                   className="form-input"
                                   style={{ padding: '6px 10px', fontSize: '0.8rem', fontFamily: 'monospace' }}

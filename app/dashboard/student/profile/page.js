@@ -6,7 +6,7 @@ import Link from 'next/link';
 import ActivityHeatmap from '@/components/ActivityHeatmap';
 
 export default function StudentProfilePage() {
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [profile, setProfile] = useState(null);
   const [submissions, setSubmissions] = useState([]);
   const [activityData, setActivityData] = useState([]);
@@ -20,67 +20,72 @@ export default function StudentProfilePage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    let active = true;
+    const loadProfileData = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !active) return;
 
-  const fetchData = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+        // Get profile
+        const { data: profileData } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', user.id)
+          .single();
 
-      // Get profile
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single();
-        
-      if (profileData) {
-        setProfile({ ...profileData, email: user.email });
-        setFullName(profileData.full_name || '');
-      }
-
-      // Get past exams (submissions joined with exams)
-      const { data: subs } = await supabase
-        .from('submissions')
-        .select(`
-          id,
-          exam_id,
-          status,
-          score,
-          started_at,
-          submitted_at,
-          exams (
-            title,
-            subject,
-            total_marks
-          )
-        `)
-        .eq('student_id', user.id)
-        .order('started_at', { ascending: false });
-
-      if (subs) {
-        setSubmissions(subs);
-        
-        // Also fetch practice attempts for heatmap
-        const { data: practice } = await supabase
-          .from('practice_attempts')
-          .select('created_at')
-          .eq('student_id', user.id);
-          
-        const dates = [];
-        subs.forEach(s => dates.push(s.started_at));
-        if (practice) {
-          practice.forEach(p => dates.push(p.created_at));
+        if (profileData && active) {
+          setProfile({ ...profileData, email: user.email });
+          setFullName(profileData.full_name || '');
         }
-        setActivityData(dates);
+
+        // Get past exams (submissions joined with exams)
+        const { data: subs } = await supabase
+          .from('submissions')
+          .select(`
+            id,
+            exam_id,
+            status,
+            score,
+            total_possible,
+            percentage,
+            started_at,
+            submitted_at,
+            exams (
+              title,
+              subject,
+              total_marks
+            )
+          `)
+          .eq('student_id', user.id)
+          .order('started_at', { ascending: false });
+
+        if (subs && active) {
+          setSubmissions(subs);
+
+          // Also fetch practice attempts for heatmap
+          const { data: practice } = await supabase
+            .from('practice_attempts')
+            .select('created_at')
+            .eq('student_id', user.id);
+
+          const dates = [];
+          subs.forEach(s => dates.push(s.started_at));
+          if (practice) {
+            practice.forEach(p => dates.push(p.created_at));
+          }
+          if (active) setActivityData(dates);
+        }
+      } catch (err) {
+        console.error('Error fetching profile data:', err);
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (err) {
-      console.error('Error fetching profile data:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+    loadProfileData();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
@@ -129,8 +134,20 @@ export default function StudentProfilePage() {
     );
   }
 
-  const avgScore = submissions.length > 0 
-    ? Math.round(submissions.reduce((acc, sub) => acc + (sub.score || 0), 0) / submissions.length)
+  const completedSubmissions = submissions.filter(
+    (sub) => sub.status === 'submitted' || sub.status === 'expelled'
+  );
+  const avgScore = completedSubmissions.length > 0
+    ? Math.round(
+        completedSubmissions.reduce((acc, sub) => {
+          if (typeof sub.percentage === 'number') return acc + sub.percentage;
+          const totalPossible = sub.total_possible || sub.exams?.total_marks || 0;
+          if (totalPossible > 0 && sub.score !== null && sub.score !== undefined) {
+            return acc + Math.round((sub.score / totalPossible) * 100);
+          }
+          return acc;
+        }, 0) / completedSubmissions.length
+      )
     : 0;
 
   return (
@@ -278,7 +295,13 @@ export default function StudentProfilePage() {
                             </span>
                           </td>
                           <td style={{ padding: '16px 12px', color: '#0f172a', fontWeight: 800 }}>
-                            {isExpelled ? '--' : (sub.score !== null ? `${sub.score}/${sub.exams?.total_marks || 100}` : 'Pending')}
+                            {isExpelled
+                              ? '--'
+                              : sub.status === 'in_progress'
+                                ? 'In Progress'
+                                : (sub.score !== null && sub.score !== undefined
+                                    ? `${sub.score}/${sub.total_possible || sub.exams?.total_marks || 100}`
+                                    : 'Pending')}
                           </td>
                           <td style={{ padding: '16px 12px', textAlign: 'right' }}>
                             <Link 

@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import CodeEditor from '@/components/CodeEditor';
-import { runTestCases } from '@/lib/code-runner';
+import { executeCode, runTestCases } from '@/lib/code-runner';
 import { AlertModal, ConfirmModal } from '@/components/Modal';
 
 export default function MockTestPage() {
@@ -66,6 +66,8 @@ export default function MockTestPage() {
   }, []);
 
   // Timer countdown during active test
+  const handleFinishTestRef = useRef(null);
+
   useEffect(() => {
     if (!activeTest || evaluationResult || timeLeft <= 0) return;
 
@@ -73,7 +75,7 @@ export default function MockTestPage() {
       setTimeLeft(t => {
         if (t <= 1) {
           clearInterval(timer);
-          handleFinishTest(true);
+          handleFinishTestRef.current?.(true);
           return 0;
         }
         return t - 1;
@@ -161,6 +163,7 @@ export default function MockTestPage() {
     }
     executeFinishTest(auto);
   };
+  handleFinishTestRef.current = handleFinishTest;
   
   const executeFinishTest = async (auto = false) => {
 
@@ -185,24 +188,52 @@ export default function MockTestPage() {
           isCorrect = studentAns && String(studentAns).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase();
           pointsEarned = isCorrect ? qPoints : 0;
         } else if (q.question_type === 'short_answer') {
-          isCorrect = studentAns && (
-            String(studentAns).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase() ||
-            String(studentAns).toLowerCase().includes(String(q.correct_answer).toLowerCase().split(' ')[0])
-          );
-          pointsEarned = isCorrect ? qPoints : (studentAns ? Math.round(qPoints * 0.5) : 0);
+          const normalizedStudent = String(studentAns || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const normalizedExpected = String(q.correct_answer || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          if (normalizedStudent && normalizedExpected) {
+            if (normalizedStudent === normalizedExpected) {
+              isCorrect = true;
+              pointsEarned = qPoints;
+            } else {
+              const expectedTokens = normalizedExpected
+                .split(/[\s,.;:!?()]+/)
+                .filter((t) => t.length >= 3 || /^\d+$/.test(t));
+              const matchedCount = expectedTokens.filter((t) => normalizedStudent.includes(t)).length;
+              const matchRatio = expectedTokens.length > 0 ? matchedCount / expectedTokens.length : 0;
+              if (matchRatio >= 0.75) {
+                isCorrect = true;
+                pointsEarned = qPoints;
+              } else if (matchRatio >= 0.35) {
+                pointsEarned = Math.round(qPoints * 0.5);
+              }
+            }
+          }
         } else if (q.question_type === 'coding' || q.question_type === 'project') {
           const codeToRun = studentAns || q.starter_code || '';
+          const qLang = q.options?.language || 'javascript';
           if (q.test_cases && q.test_cases.length > 0) {
             totalCodingTests += q.test_cases.length;
-            const evalRun = await runTestCases(codeToRun, q.test_cases);
+            const evalRun = await runTestCases(codeToRun, q.test_cases, qLang);
             testCaseResults = evalRun;
             codingTestsPassed += evalRun.passedTests;
             const ratio = evalRun.totalTests > 0 ? evalRun.passedTests / evalRun.totalTests : 0;
             pointsEarned = Math.round(qPoints * ratio);
             isCorrect = evalRun.passPercentage === 100;
           } else {
-            isCorrect = !!studentAns && studentAns.length > 10;
-            pointsEarned = isCorrect ? qPoints : 0;
+            const trimmedAnswer = String(studentAns || '').trim();
+            const trimmedStarter = String(q.starter_code || '').trim();
+            if (trimmedAnswer && trimmedAnswer !== trimmedStarter && trimmedAnswer.length >= 15) {
+              if (qLang === 'javascript') {
+                const execRes = await executeCode(trimmedAnswer);
+                testCaseResults = execRes;
+                isCorrect = Boolean(execRes.success && !execRes.error);
+              } else {
+                const evalRun = await runTestCases(trimmedAnswer, [], qLang);
+                testCaseResults = evalRun;
+                isCorrect = evalRun.passedTests > 0 && !evalRun.rawExecution?.error;
+              }
+              pointsEarned = isCorrect ? qPoints : 0;
+            }
           }
         }
 
@@ -764,7 +795,7 @@ export default function MockTestPage() {
                       initialCode={studentAnswers[currentQ.id] !== undefined ? studentAnswers[currentQ.id] : (currentQ.starter_code || '')}
                       starterCode={currentQ.starter_code || ''}
                       testCases={currentQ.test_cases || []}
-                      language="javascript"
+                      language={currentQ.options?.language || 'javascript'}
                       onChange={(newCode) => handleAnswerChange(currentQ.id, newCode)}
                       height="320px"
                     />

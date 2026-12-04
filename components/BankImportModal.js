@@ -5,8 +5,8 @@ import { createClient } from '@/lib/supabase/client';
 import { getSubjectStyling } from '@/lib/subject-helpers';
 import { AlertModal } from '@/components/Modal';
 
-export default function BankImportModal({ examId, examSubject, onImportSuccess, onCancel }) {
-  const supabase = createClient();
+export default function BankImportModal({ examId, examSubject, nextOrderIndex = 0, onImportSuccess, onCancel }) {
+  const [supabase] = useState(() => createClient());
   const [bankQuestions, setBankQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -15,24 +15,27 @@ export default function BankImportModal({ examId, examSubject, onImportSuccess, 
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    fetchBank();
-  }, []);
-
-  const fetchBank = async () => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('question_bank')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      setBankQuestions(data || []);
-    } catch (err) {
-      setErrorMsg(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+    let active = true;
+    const loadBank = async () => {
+      setLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from('question_bank')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (error) throw error;
+        if (active) setBankQuestions(data || []);
+      } catch (err) {
+        if (active) setErrorMsg(err.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadBank();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
 
   const toggleSelect = (id) => {
     const newSet = new Set(selectedIds);
@@ -56,7 +59,7 @@ export default function BankImportModal({ examId, examSubject, onImportSuccess, 
         points: q.points,
         starter_code: q.starter_code,
         test_cases: q.test_cases,
-        order_index: 999 // Put them at the end
+        order_index: nextOrderIndex + index
       }));
 
       const { data, error } = await supabase
