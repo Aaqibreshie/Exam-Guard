@@ -51,7 +51,8 @@ export default function PracticeIDEPage({ params }) {
     
     try {
       let isCorrect = false;
-      let runtime = 0;
+      let runtime = null;
+      let memoryMb = null;
       let resultMsg = '';
 
       if (question.question_type === 'coding' || question.question_type === 'project') {
@@ -75,9 +76,10 @@ export default function PracticeIDEPage({ params }) {
         } else {
           isCorrect = data.passed === data.total && data.total > 0;
           resultMsg = `Passed ${data.passed}/${data.total} test cases.`;
-          if (data.runtime_ms) runtime = data.runtime_ms;
+          if (typeof data.runtime_ms === 'number') runtime = data.runtime_ms;
+          if (typeof data.memory_mb === 'number') memoryMb = data.memory_mb;
           if (data.failed_tests && data.failed_tests.length > 0) {
-            resultMsg += `\\nFailed on input: ${data.failed_tests[0].input}\\nExpected: ${data.failed_tests[0].expected_output}\\nGot: ${data.failed_tests[0].actual_output}`;
+            resultMsg += `\nFailed on input: ${data.failed_tests[0].input}\nExpected: ${data.failed_tests[0].expected_output}\nGot: ${data.failed_tests[0].actual_output}`;
           }
         }
       } else if (question.question_type === 'mcq') {
@@ -91,7 +93,8 @@ export default function PracticeIDEPage({ params }) {
       setFeedback({
         type: isCorrect ? 'success' : 'error',
         message: resultMsg,
-        runtime: runtime > 0 ? runtime : null
+        runtime,
+        memoryMb
       });
 
       // Record attempt
@@ -101,7 +104,7 @@ export default function PracticeIDEPage({ params }) {
           question_id: qId,
           code_submitted: code,
           is_correct: isCorrect,
-          runtime_ms: runtime // future
+          runtime_ms: runtime || 0
         }]);
       }
 
@@ -207,9 +210,14 @@ export default function PracticeIDEPage({ params }) {
             }}>
               <h4 style={{ margin: '0 0 8px 0', fontWeight: 700, fontSize: '1.1rem', display: 'flex', justifyContent: 'space-between' }}>
                 <span>{feedback.type === 'success' ? <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Success!</span></div> : (feedback.type === 'error' ? <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg><span>Wrong Answer</span></div> : <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Running...</span></div>)}</span>
-                {feedback.runtime && feedback.type === 'success' && (
+                {typeof feedback.runtime === 'number' && (
                   <span style={{ fontSize: '0.85rem', background: '#ecfdf5', color: '#059669', padding: '4px 10px', borderRadius: '16px', border: '1px solid #a7f3d0' }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '4px'}}><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Runtime: {feedback.runtime}ms &nbsp;|&nbsp; <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '4px'}}><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>Memory: {(Math.random() * 5 + 15).toFixed(1)}MB
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '4px'}}><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Runtime: {feedback.runtime}ms
+                    {typeof feedback.memoryMb === 'number' && (
+                      <>
+                        &nbsp;|&nbsp; <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '4px'}}><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>Memory: {feedback.memoryMb}MB
+                      </>
+                    )}
                   </span>
                 )}
               </h4>

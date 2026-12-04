@@ -42,6 +42,10 @@ export default function TakeExamPage({ params }) {
   const [sidecarConnected, setSidecarConnected] = useState(false);
   const [showSidecarModal, setShowSidecarModal] = useState(false);
   const [originUrl, setOriginUrl] = useState('');
+
+  // Pre-Exam Camera Readiness Check State
+  const [cameraCheckStatus, setCameraCheckStatus] = useState('idle'); // 'idle' | 'checking' | 'granted' | 'denied'
+  const [cameraCheckError, setCameraCheckError] = useState('');
   
   const antiCheatRef = useRef(null);
   const submissionRef = useRef(null);
@@ -53,6 +57,8 @@ export default function TakeExamPage({ params }) {
   const lastSidecarViolationRef = useRef(0);
   const sidecarConnectedRef = useRef(false);
   const warningCountRef = useRef(0);
+  const preflightStreamRef = useRef(null);
+  const preflightVideoRef = useRef(null);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -264,8 +270,86 @@ export default function TakeExamPage({ params }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examStarted, isCompleted, timeLeft]);
 
+  const stopPreflightStream = () => {
+    if (preflightStreamRef.current) {
+      preflightStreamRef.current.getTracks().forEach(t => t.stop());
+      preflightStreamRef.current = null;
+    }
+    if (preflightVideoRef.current) {
+      preflightVideoRef.current.srcObject = null;
+    }
+  };
+
+  const verifyCameraAccess = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setCameraCheckStatus('denied');
+      setCameraCheckError('Camera API is unavailable or blocked in this browser.');
+      return false;
+    }
+
+    setCameraCheckStatus('checking');
+    setCameraCheckError('');
+    try {
+      stopPreflightStream();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+        audio: false
+      });
+
+      const [track] = stream.getVideoTracks();
+      if (!track || track.readyState !== 'live') {
+        stream.getTracks().forEach(t => t.stop());
+        throw new Error('Webcam track is not active.');
+      }
+
+      preflightStreamRef.current = stream;
+      if (preflightVideoRef.current) {
+        preflightVideoRef.current.srcObject = stream;
+        await preflightVideoRef.current.play().catch(() => {});
+      }
+      setCameraCheckStatus('granted');
+      return true;
+    } catch (err) {
+      const isDenied = err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError';
+      setCameraCheckStatus('denied');
+      setCameraCheckError(
+        isDenied
+          ? 'Camera access was denied. Enable camera permission in your browser address bar and retry.'
+          : `Camera error: ${err.message}`
+      );
+      return false;
+    }
+  };
+
+  // Auto-probe camera readiness if browser permission is already granted before exam starts
+  useEffect(() => {
+    if (examStarted || isCompleted || !exam || exam.require_webcam === false) return;
+
+    let cancelled = false;
+    if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'camera' })
+        .then((status) => {
+          if (cancelled) return;
+          if (status.state === 'granted') {
+            verifyCameraAccess();
+          } else if (status.state === 'denied') {
+            setCameraCheckStatus('denied');
+            setCameraCheckError('Camera access is currently blocked in browser settings.');
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exam, examStarted, isCompleted]);
+
   useEffect(() => {
     return () => {
+      stopPreflightStream();
       if (antiCheatRef.current) {
         antiCheatRef.current.stop();
       }
@@ -385,6 +469,14 @@ export default function TakeExamPage({ params }) {
     if (isStarting) return;
     setStartError('');
 
+    if (exam?.require_webcam !== false && cameraCheckStatus !== 'granted') {
+      const ok = await verifyCameraAccess();
+      if (!ok) {
+        setStartError('Please allow camera access above before starting this proctored exam.');
+        return;
+      }
+    }
+
     if (exam?.has_passcode && !passcodeInput.trim()) {
       setStartError('Please enter the exam passcode provided by your instructor.');
       return;
@@ -392,6 +484,7 @@ export default function TakeExamPage({ params }) {
 
     setIsStarting(true);
     try {
+      stopPreflightStream();
       const res = await fetch('/api/submissions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1032,6 +1125,91 @@ export default function TakeExamPage({ params }) {
             </div>
           )}
 
+          {/* Pre-Exam Camera Readiness Check */}
+          {exam.require_webcam !== false && (
+            <div style={{
+              padding: '18px 20px',
+              borderRadius: '14px',
+              background: cameraCheckStatus === 'granted' ? '#ecfdf5' : cameraCheckStatus === 'denied' ? '#fff1f2' : '#f8fafc',
+              border: `1px solid ${cameraCheckStatus === 'granted' ? '#a7f3d0' : cameraCheckStatus === 'denied' ? '#fecdd3' : '#cbd5e1'}`,
+              marginBottom: '20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '16px',
+              flexWrap: 'wrap'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, minWidth: '220px' }}>
+                <div style={{
+                  width: '96px',
+                  height: '72px',
+                  borderRadius: '10px',
+                  background: '#0f172a',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  border: '1px solid #334155'
+                }}>
+                  <video
+                    ref={preflightVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      transform: 'scaleX(-1)',
+                      display: cameraCheckStatus === 'granted' ? 'block' : 'none'
+                    }}
+                  />
+                  {cameraCheckStatus !== 'granted' && (
+                    <span style={{ fontSize: '1.5rem' }}>
+                      {cameraCheckStatus === 'denied' ? '🚫' : '📷'}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <strong style={{
+                    fontSize: '0.95rem',
+                    color: cameraCheckStatus === 'granted' ? '#059669' : cameraCheckStatus === 'denied' ? '#e11d48' : '#0f172a',
+                    display: 'block'
+                  }}>
+                    {cameraCheckStatus === 'granted'
+                      ? '✅ Camera Verified & Ready'
+                      : cameraCheckStatus === 'denied'
+                        ? 'Camera Permission Required'
+                        : 'Pre-Exam Camera Check'}
+                  </strong>
+                  <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', color: cameraCheckStatus === 'denied' ? '#9f1239' : '#475569' }}>
+                    {cameraCheckStatus === 'granted'
+                      ? 'Your webcam is live and ready for AI proctoring.'
+                      : cameraCheckError || 'Verify camera access before the timer starts so permissions do not trigger an accidental flag.'}
+                  </p>
+                </div>
+              </div>
+
+              {cameraCheckStatus !== 'granted' && (
+                <button
+                  type="button"
+                  onClick={verifyCameraAccess}
+                  disabled={cameraCheckStatus === 'checking'}
+                  className="btn btn-primary btn-sm"
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  {cameraCheckStatus === 'checking'
+                    ? 'Checking Camera...'
+                    : cameraCheckStatus === 'denied'
+                      ? '🔄 Retry Camera Check'
+                      : '📷 Verify Camera Access'}
+                </button>
+              )}
+            </div>
+          )}
+
           {exam.has_passcode && (
             <div style={{ marginBottom: '20px' }}>
               <label htmlFor="exam-passcode" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
@@ -1060,11 +1238,15 @@ export default function TakeExamPage({ params }) {
 
           <button
             onClick={startExam}
-            disabled={isStarting}
+            disabled={isStarting || (exam?.require_webcam !== false && cameraCheckStatus === 'denied')}
             className="btn btn-primary btn-lg w-full"
             style={{ fontSize: '1.05rem', padding: '16px' }}
           >
-            {isStarting ? 'Verifying Access...' : '🚀 Enter Fullscreen & Start Exam Session'}
+            {isStarting
+              ? 'Verifying Access...'
+              : (exam?.require_webcam !== false && cameraCheckStatus !== 'granted')
+                ? '📷 Verify Camera & Start Exam Session'
+                : '🚀 Enter Fullscreen & Start Exam Session'}
           </button>
         </div>
       </div>

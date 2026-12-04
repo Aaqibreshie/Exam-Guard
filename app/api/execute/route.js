@@ -1,5 +1,12 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import {
+  areOutputsEqual,
+  buildPistonExecutionRequest,
+  extractPistonRunDetails,
+  getNormalizedExpected,
+  PISTON_LANGUAGES
+} from '@/lib/code-harness';
 
 export async function POST(req) {
   try {
@@ -16,100 +23,113 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Language and code are required' }, { status: 400 });
     }
 
-    const languageMap = {
-      'python': { lang: 'python', version: '3.10.0' },
-      'javascript': { lang: 'javascript', version: '18.15.0' },
-      'java': { lang: 'java', version: '15.0.2' },
-      'cpp': { lang: 'cpp', version: '10.2.0' },
-      'c': { lang: 'c', version: '10.2.0' },
-      'rust': { lang: 'rust', version: '1.68.2' },
-    };
-
-    const pistonLang = languageMap[language.toLowerCase()];
-    if (!pistonLang) {
+    const langKey = String(language).toLowerCase();
+    if (!PISTON_LANGUAGES[langKey]) {
       return NextResponse.json({ error: `Language ${language} is not supported yet.` }, { status: 400 });
     }
 
-    // If no test cases, just run it once
+    // If no test cases, run code once and return measured Piston runtime/memory
     if (!test_cases || test_cases.length === 0) {
-      const response = await fetch('https://emkc.org/api/v2/piston/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          language: pistonLang.lang, 
-          version: pistonLang.version,
-          files: [{ content: code }] 
-        }),
-      });
-      const data = await response.json();
-      const runOutput = data?.run?.output || data?.output || '';
-      return NextResponse.json({ 
-        output: runOutput, 
-        passed: 1, 
-        total: 1,
-        runtime_ms: 12
-      });
-    }
-
-    let passed = 0;
-    const failed_tests = [];
-    let total_runtime = 0;
-
-    // Run all test cases
-    const promises = test_cases.map(async (tc) => {
+      const execPayload = buildPistonExecutionRequest(code, langKey, '');
       const start = Date.now();
       const response = await fetch('https://emkc.org/api/v2/piston/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language: pistonLang.lang,
-          version: pistonLang.version,
-          files: [{ content: code }],
-          stdin: String(tc.input || '')
-        }),
+        body: JSON.stringify(execPayload)
       });
-      const end = Date.now();
-      const runTime = end - start;
-      
+
+      const elapsedMs = Date.now() - start;
+      if (!response.ok) {
+        return NextResponse.json({ error: `Execution service error (HTTP ${response.status})` }, { status: 502 });
+      }
+
       const data = await response.json();
-      const actualOut = (data?.run?.output || data?.output || '').trim();
-      const expectedRaw = tc.expected_output !== undefined ? tc.expected_output : (tc.expected !== undefined ? tc.expected : '');
-      const expectedOut = String(expectedRaw).trim();
-      
-      const isPass = actualOut === expectedOut;
-      return {
-        isPass,
-        actualOut,
-        expectedOut,
-        input: tc.input,
-        runTime
-      };
-    });
+      const details = extractPistonRunDetails(data, elapsedMs);
 
-    const results = await Promise.all(promises);
+      return NextResponse.json({
+        output: details.output,
+        error: details.ok ? null : details.error,
+        passed: details.ok ? 1 : 0,
+        total: 1,
+        runtime_ms: details.runtimeMs,
+        memory_mb: details.memoryMb
+      });
+    }
 
-    results.forEach(res => {
-      total_runtime += (res.runTime * 0.15); // Normalize network latency to realistic runtime
-      if (res.isPass) {
+    // Execute all test cases in parallel with unified language harnesses
+    const runResults = await Promise.all(
+      test_cases.map(async (tc, i) => {
+        const rawInput = tc.input !== undefined ? String(tc.input).trim() : '';
+        const expectedRaw = getNormalizedExpected(tc);
+        const expectedStr =
+          typeof expectedRaw === 'object' && expectedRaw !== null
+            ? JSON.stringify(expectedRaw)
+            : String(expectedRaw ?? '').trim();
+
+        const execPayload = buildPistonExecutionRequest(code, langKey, rawInput);
+        const start = Date.now();
+        const response = await fetch('https://emkc.org/api/v2/piston/execute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(execPayload)
+        });
+        const elapsedMs = Date.now() - start;
+
+        if (!response.ok) {
+          throw new Error(`Execution service returned HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        const details = extractPistonRunDetails(data, elapsedMs);
+        const isPass = details.ok && areOutputsEqual(details.output, expectedRaw);
+
+        return {
+          index: i + 1,
+          description: tc.description || `Test Case #${i + 1}`,
+          input: rawInput,
+          expected: expectedStr,
+          actual: details.ok ? details.output : null,
+          passed: isPass,
+          error: details.ok ? null : details.error,
+          logs: [],
+          timeMs: details.runtimeMs,
+          memoryMb: details.memoryMb,
+          hidden: Boolean(tc.hidden)
+        };
+      })
+    );
+
+    let passed = 0;
+    let totalRuntimeMs = 0;
+    let maxMemoryMb = null;
+    const failed_tests = [];
+
+    for (const r of runResults) {
+      totalRuntimeMs += r.timeMs || 0;
+      if (typeof r.memoryMb === 'number') {
+        maxMemoryMb = maxMemoryMb === null ? r.memoryMb : Math.max(maxMemoryMb, r.memoryMb);
+      }
+      if (r.passed) {
         passed++;
       } else {
         failed_tests.push({
-          input: res.input,
-          expected_output: res.expectedOut,
-          actual_output: res.actualOut
+          input: r.input,
+          expected_output: r.expected,
+          actual_output: r.error ? `Error: ${r.error}` : (r.actual ?? '')
         });
       }
-    });
+    }
 
-    return NextResponse.json({ 
-      passed, 
-      total: test_cases.length, 
+    return NextResponse.json({
+      passed,
+      total: test_cases.length,
       failed_tests,
-      runtime_ms: Math.round(total_runtime)
+      results: runResults,
+      runtime_ms: Math.round(totalRuntimeMs),
+      memory_mb: maxMemoryMb
     });
-
   } catch (error) {
     console.error('Execution Error:', error);
-    return NextResponse.json({ error: 'Failed to execute code securely.' }, { status: 500 });
+    return NextResponse.json({ error: error.message || 'Failed to execute code securely.' }, { status: 500 });
   }
 }

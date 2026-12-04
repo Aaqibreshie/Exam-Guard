@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import { getSubjectStyling } from '@/lib/subject-helpers';
+import { LANGUAGE_SAMPLE_TEST_CASES, LANGUAGE_STARTER_TEMPLATES } from '@/lib/code-harness';
 import { ConfirmModal } from '@/components/Modal';
 import BankImportModal from '@/components/BankImportModal';
 
@@ -1225,17 +1226,35 @@ Points: 2`);
                       <select
                         id="languageSelect"
                         value={qLanguage}
-                        onChange={(e) => setQLanguage(e.target.value)}
+                        onChange={(e) => {
+                          const nextLang = e.target.value;
+                          const prevDefault = LANGUAGE_STARTER_TEMPLATES[qLanguage] || '';
+                          if (!starterCode.trim() || starterCode.trim() === prevDefault.trim()) {
+                            setStarterCode(LANGUAGE_STARTER_TEMPLATES[nextLang] || '');
+                          }
+                          const isDefaultTestCase =
+                            testCases.length === 1 &&
+                            testCases[0].description === (LANGUAGE_SAMPLE_TEST_CASES[qLanguage]?.[0]?.description || 'Sample Test Case 1');
+                          if (isDefaultTestCase && LANGUAGE_SAMPLE_TEST_CASES[nextLang]) {
+                            setTestCases(LANGUAGE_SAMPLE_TEST_CASES[nextLang]);
+                          }
+                          setQLanguage(nextLang);
+                        }}
                         className="form-input"
                         style={{ padding: '8px 12px' }}
                       >
                         <option value="javascript">JavaScript (Node.js)</option>
                         <option value="python">Python 3.10</option>
-                        <option value="java">Java 15</option>
-                        <option value="cpp">C++ (GCC)</option>
-                        <option value="c">C (GCC)</option>
-                        <option value="rust">Rust</option>
+                        <option value="java">Java 15 (stdin/stdout)</option>
+                        <option value="cpp">C++ (GCC stdin/stdout)</option>
+                        <option value="c">C (GCC stdin/stdout)</option>
+                        <option value="rust">Rust (stdin/stdout)</option>
                       </select>
+                      {(qLanguage === 'java' || qLanguage === 'cpp' || qLanguage === 'c' || qLanguage === 'rust') && (
+                        <p style={{ margin: '6px 0 0 0', fontSize: '0.75rem', color: '#475569' }}>
+                          Compiled languages run with standard input (`stdin`) &amp; standard output (`stdout`). Put each test case&apos;s `stdin` text in Input and printed output in Expected.
+                        </p>
+                      )}
                     </div>
 
                     <div className="form-group" style={{ marginBottom: 0 }}>
