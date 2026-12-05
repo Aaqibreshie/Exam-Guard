@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { VisionProctor } from '@/lib/vision-proctor';
+import { VISUAL_EVIDENCE_EVENTS, EVIDENCE_MIN_INTERVAL_MS } from '@/lib/evidence-constants';
 
 export default function WebcamProctor({ onViolation, isExamActive = true }) {
   const videoRef = useRef(null);
@@ -53,7 +54,10 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
         }
       },
       onViolation: (type, details) => {
-        onViolationRef.current?.(type, details);
+        const evidenceDataUrl = VISUAL_EVIDENCE_EVENTS.has(type)
+          ? vision.captureCompressedSnapshot(EVIDENCE_MIN_INTERVAL_MS)
+          : null;
+        onViolationRef.current?.(type, details, evidenceDataUrl);
       }
     });
 

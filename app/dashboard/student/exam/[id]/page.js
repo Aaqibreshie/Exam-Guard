@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AntiCheatMonitor } from '@/lib/anti-cheat';
 import { createClient } from '@/lib/supabase/client';
 import WebcamProctor from '@/components/WebcamProctor';
+import { VISUAL_EVIDENCE_EVENTS, MAX_EVIDENCE_PER_SUBMISSION } from '@/lib/evidence-constants';
 import CodeEditor from '@/components/CodeEditor';
 import Link from 'next/link';
 import { ConfirmModal, AlertModal } from '@/components/Modal';
@@ -57,6 +58,7 @@ export default function TakeExamPage({ params }) {
   const lastSidecarViolationRef = useRef(0);
   const sidecarConnectedRef = useRef(false);
   const warningCountRef = useRef(0);
+  const evidenceCountRef = useRef(0);
   const isSubmittingRef = useRef(false);
   const preflightStreamRef = useRef(null);
   const preflightVideoRef = useRef(null);
@@ -472,9 +474,19 @@ export default function TakeExamPage({ params }) {
     antiCheatRef.current.start(initialWarnings);
   };
 
-  const handleVisionViolation = async (type, details) => {
+  const handleVisionViolation = async (type, details, evidenceDataUrl = null) => {
     if (!submissionRef.current || isCompleted) return;
     const subId = submissionRef.current.id;
+
+    let evidencePayload = null;
+    if (
+      evidenceDataUrl &&
+      VISUAL_EVIDENCE_EVENTS.has(type) &&
+      evidenceCountRef.current < MAX_EVIDENCE_PER_SUBMISSION
+    ) {
+      evidencePayload = evidenceDataUrl;
+      evidenceCountRef.current += 1;
+    }
 
     let newCount = warningCountRef.current + 1;
     try {
@@ -485,7 +497,8 @@ export default function TakeExamPage({ params }) {
           submission_id: subId,
           event_type: type,
           details,
-          increment_warning: true
+          increment_warning: true,
+          ...(evidencePayload ? { evidence_image: evidencePayload } : {})
         })
       });
       if (res.ok) {

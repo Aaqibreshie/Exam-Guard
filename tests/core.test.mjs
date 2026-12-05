@@ -28,6 +28,13 @@ import {
   buildGradebookFilename,
   getCandidateIntegrityScore,
 } from '../lib/gradebook-export.js';
+import {
+  EVIDENCE_BUCKET,
+  isValidEvidenceStoragePath,
+  parseEvidenceJpegDataUrl,
+  deleteSubmissionEvidence,
+  purgeExpiredEvidence,
+} from '../lib/evidence-storage.js';
 
 describe('code-harness', () => {
   it('normalizes expected_output and expected fields consistently', () => {
@@ -474,5 +481,223 @@ describe('exam-shuffle & gradebook-export', () => {
     assert.ok(csv.includes('90%'));
     assert.ok(csv.includes('95%'));
     assert.match(buildGradebookFilename('HTML & CSS Class Test'), /^html-css-class-test-gradebook-\d{4}-\d{2}-\d{2}\.csv$/);
+  });
+});
+
+describe('evidence-storage & safe auto-purge', () => {
+  it('validates JPEG snapshots, enforces 50 KB size cap, and blocks traversal paths', () => {
+    const validJpeg = Buffer.alloc(128, 0xaa);
+    validJpeg[0] = 0xff;
+    validJpeg[1] = 0xd8;
+    const validUrl = `data:image/jpeg;base64,${validJpeg.toString('base64')}`;
+    const ok = parseEvidenceJpegDataUrl(validUrl);
+    assert.equal(ok.valid, true);
+    assert.equal(ok.buffer.length, 128);
+
+    const pngUrl = `data:image/png;base64,${validJpeg.toString('base64')}`;
+    assert.equal(parseEvidenceJpegDataUrl(pngUrl).valid, false);
+
+    const fakeJpeg = Buffer.from('not-a-real-jpeg-file-with-valid-length-padding-bytes');
+    assert.equal(
+      parseEvidenceJpegDataUrl(`data:image/jpeg;base64,${fakeJpeg.toString('base64')}`).valid,
+      false
+    );
+
+    const hugeJpeg = Buffer.alloc(52 * 1024, 0xbb);
+    hugeJpeg[0] = 0xff;
+    hugeJpeg[1] = 0xd8;
+    assert.equal(
+      parseEvidenceJpegDataUrl(`data:image/jpeg;base64,${hugeJpeg.toString('base64')}`).valid,
+      false
+    );
+
+    assert.equal(
+      isValidEvidenceStoragePath('sub-12345678/log-12345678.jpg'),
+      true
+    );
+    assert.equal(isValidEvidenceStoragePath('../other/log-12345678.jpg'), false);
+    assert.equal(isValidEvidenceStoragePath('/sub-12345678/log-12345678.jpg'), false);
+    assert.equal(isValidEvidenceStoragePath('sub-12345678/nested/file.jpg'), false);
+    assert.equal(isValidEvidenceStoragePath('sub-12345678/file.png'), false);
+  });
+
+  it('deletes only valid snapshot files inside target submission folder on reset', async () => {
+    const removedBatches = [];
+    const mockSupabase = {
+      storage: {
+        from(bucket) {
+          assert.equal(bucket, EVIDENCE_BUCKET);
+          return {
+            async list(prefix) {
+              assert.equal(prefix, 'sub-11112222');
+              return {
+                data: [
+                  { name: 'snap-aaaa1111.jpg' },
+                  { name: 'snap-bbbb2222.jpg' },
+                  { name: '.emptyFolderPlaceholder' },
+                ],
+                error: null,
+              };
+            },
+            async remove(paths) {
+              removedBatches.push(paths);
+              return { data: [], error: null };
+            },
+          };
+        },
+      },
+    };
+
+    const res = await deleteSubmissionEvidence(mockSupabase, 'sub-11112222');
+    assert.equal(res.deletedCount, 2);
+    assert.deepEqual(removedBatches, [
+      ['sub-11112222/snap-aaaa1111.jpg', 'sub-11112222/snap-bbbb2222.jpg'],
+    ]);
+
+    const badPrefixRes = await deleteSubmissionEvidence(mockSupabase, '../bad');
+    assert.equal(badPrefixRes.deletedCount, 0);
+  });
+
+  it('purges ONLY expired storage blobs and nulls evidence_url without deleting cheat_logs rows', async () => {
+    const removedPaths = [];
+    const updatedCalls = [];
+    let deletedCheatLogs = false;
+
+    const createCheatLogsBuilder = () => {
+      const filters = {
+        mode: 'select',
+        payload: null,
+        ids: null,
+      };
+      const builder = {
+        select() {
+          filters.mode = 'select';
+          return builder;
+        },
+        update(payload) {
+          filters.mode = 'update';
+          filters.payload = payload;
+          return builder;
+        },
+        delete() {
+          deletedCheatLogs = true;
+          return builder;
+        },
+        not() { return builder; },
+        lt() { return builder; },
+        order() { return builder; },
+        limit() { return builder; },
+        in(col, vals) {
+          if (filters.mode === 'update') {
+            filters.ids = vals;
+            updatedCalls.push({ col, vals, payload: filters.payload });
+            return Promise.resolve({ error: null });
+          }
+          return builder;
+        },
+        then(resolve) {
+          if (filters.mode === 'select') {
+            resolve({
+              data: [
+                { id: 'log-1', evidence_url: 'sub-aaaa1111/snap-11112222.jpg' },
+                { id: 'log-2', evidence_url: '../tampered/path.jpg' },
+                { id: 'log-3', evidence_url: 'sub-aaaa1111/snap-33334444.jpg' },
+              ],
+              error: null,
+            });
+          } else {
+            resolve({ error: null });
+          }
+        },
+      };
+      return builder;
+    };
+
+    const mockSupabase = {
+      from(table) {
+        if (table === 'cheat_logs') return createCheatLogsBuilder();
+        throw new Error(`Unexpected table mutation: ${table}`);
+      },
+      storage: {
+        from(bucket) {
+          assert.equal(bucket, EVIDENCE_BUCKET);
+          return {
+            async remove(paths) {
+              removedPaths.push(...paths);
+              return { data: [], error: null };
+            },
+          };
+        },
+      },
+    };
+
+    const res = await purgeExpiredEvidence({ adminSupabase: mockSupabase, olderThanDays: 30 });
+    assert.equal(res.purgedCount, 2);
+    assert.equal(res.skipped, 1);
+    assert.equal(deletedCheatLogs, false);
+    assert.deepEqual(removedPaths, [
+      'sub-aaaa1111/snap-11112222.jpg',
+      'sub-aaaa1111/snap-33334444.jpg',
+    ]);
+    assert.deepEqual(updatedCalls, [
+      { col: 'id', vals: ['log-1', 'log-3'], payload: { evidence_url: null } },
+    ]);
+  });
+
+  it('does not clear evidence_url if storage deletion errors and degrades cleanly if column is missing', async () => {
+    let updatedDbOnStorageError = false;
+    const mockStorageFail = {
+      from() {
+        return {
+          select() { return this; },
+          update() { updatedDbOnStorageError = true; return this; },
+          not() { return this; },
+          lt() { return this; },
+          order() { return this; },
+          limit() {
+            return Promise.resolve({
+              data: [{ id: 'log-9', evidence_url: 'sub-99998888/snap-77776666.jpg' }],
+              error: null,
+            });
+          },
+        };
+      },
+      storage: {
+        from() {
+          return {
+            async remove() {
+              return { error: { message: 'Temporary upstream 503' } };
+            },
+          };
+        },
+      },
+    };
+
+    const failRes = await purgeExpiredEvidence({ adminSupabase: mockStorageFail });
+    assert.equal(failRes.purgedCount, 0);
+    assert.equal(failRes.error, 'Temporary upstream 503');
+    assert.equal(updatedDbOnStorageError, false);
+
+    const mockMissingCol = {
+      from() {
+        return {
+          select() { return this; },
+          not() { return this; },
+          lt() { return this; },
+          order() { return this; },
+          limit() {
+            return Promise.resolve({
+              data: null,
+              error: { code: '42703', message: 'column cheat_logs.evidence_url does not exist' },
+            });
+          },
+        };
+      },
+      storage: { from() { return {}; } },
+    };
+
+    const missingColRes = await purgeExpiredEvidence({ adminSupabase: mockMissingCol });
+    assert.equal(missingColRes.purgedCount, 0);
+    assert.equal(missingColRes.schemaMissing, true);
   });
 });

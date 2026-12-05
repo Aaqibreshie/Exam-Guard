@@ -129,11 +129,52 @@ export default function ExamResultsPage({ params }) {
   const [resetWarnings, setResetWarnings] = useState(true);
   const [processingAttempt, setProcessingAttempt] = useState(false);
   const [feedbackModal, setFeedbackModal] = useState({ isOpen: false, title: '', message: '', isError: false });
+  const [evidenceUrlsByLogId, setEvidenceUrlsByLogId] = useState({});
+  const [previewEvidence, setPreviewEvidence] = useState(null);
+  const [purgingEvidence, setPurgingEvidence] = useState(false);
+  const fetchedEvidenceLogIdsRef = useRef(new Set());
 
   const submissionsRef = useRef([]);
   useEffect(() => {
     submissionsRef.current = submissions;
   }, [submissions]);
+
+  useEffect(() => {
+    if (!expandedSubId) return;
+    const expandedSub = submissions.find((s) => s.id === expandedSubId);
+    if (!expandedSub) return;
+
+    const missingLogs = (expandedSub.cheat_logs || []).filter(
+      (log) => log.evidence_url && !fetchedEvidenceLogIdsRef.current.has(log.id)
+    );
+    if (missingLogs.length === 0) return;
+
+    let cancelled = false;
+    missingLogs.forEach((log) => fetchedEvidenceLogIdsRef.current.add(log.id));
+
+    (async () => {
+      try {
+        const res = await fetch(`/api/cheat-log?submission_id=${encodeURIComponent(expandedSubId)}`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const urlUpdates = {};
+        for (const item of data.logs || []) {
+          if (item?.id && item.evidence_signed_url) {
+            urlUpdates[item.id] = item.evidence_signed_url;
+          }
+        }
+        if (!cancelled && Object.keys(urlUpdates).length > 0) {
+          setEvidenceUrlsByLogId((prev) => ({ ...prev, ...urlUpdates }));
+        }
+      } catch (err) {
+        console.error('Failed to load signed evidence URLs:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [expandedSubId, submissions]);
 
   useEffect(() => {
     fetchResults();
@@ -291,6 +332,50 @@ export default function ExamResultsPage({ params }) {
     window.print();
   };
 
+  const handlePurgeOldEvidence = async () => {
+    if (purgingEvidence) return;
+    setPurgingEvidence(true);
+    try {
+      const res = await fetch('/api/teacher/purge-evidence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exam_id: id, older_than_days: 30 }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to purge old snapshots');
+      }
+
+      if (data.purgedCount > 0) {
+        fetchedEvidenceLogIdsRef.current.clear();
+        setEvidenceUrlsByLogId({});
+        await fetchResults();
+        setFeedbackModal({
+          isOpen: true,
+          title: 'Old Evidence Purged Safely',
+          message: `Removed ${data.purgedCount} stored proctoring snapshot(s) older than ${data.olderThanDays || 30} days. Audit logs, scores, and submissions remain intact.`,
+          isError: false,
+        });
+      } else {
+        setFeedbackModal({
+          isOpen: true,
+          title: 'Storage Clean — Nothing to Purge',
+          message: `No proctoring snapshots older than ${data.olderThanDays || 30} days were found for this exam.`,
+          isError: false,
+        });
+      }
+    } catch (err) {
+      setFeedbackModal({
+        isOpen: true,
+        title: 'Evidence Purge Failed',
+        message: err.message,
+        isError: true,
+      });
+    } finally {
+      setPurgingEvidence(false);
+    }
+  };
+
   const openAttemptModal = (sub, mode = 'reopen') => {
     setAttemptModalSub(sub);
     setAttemptMode(mode);
@@ -434,6 +519,17 @@ export default function ExamResultsPage({ params }) {
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
             Print
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePurgeOldEvidence}
+            disabled={purgingEvidence}
+            className="btn btn-ghost btn-sm"
+            style={{ border: '1px solid #e2e8f0', background: '#ffffff', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            title="Safely delete only snapshot images older than 30 days (keeps all logs and grades)"
+          >
+            🧹 {purgingEvidence ? 'Purging...' : 'Purge (>30d)'}
           </button>
 
           <button
@@ -743,9 +839,51 @@ export default function ExamResultsPage({ params }) {
                                     </div>
                                   </div>
 
-                                  <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontFamily: 'monospace' }}>
-                                    {new Date(log.created_at).toLocaleTimeString()}
-                                  </span>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                    {log.evidence_url && (
+                                      evidenceUrlsByLogId[log.id] ? (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setPreviewEvidence({
+                                              url: evidenceUrlsByLogId[log.id],
+                                              title: log.event_type.replace(/_/g, ' '),
+                                              details: log.details,
+                                              timestamp: new Date(log.created_at).toLocaleString(),
+                                              studentName: sub.student?.full_name || 'Candidate',
+                                            });
+                                          }}
+                                          style={{
+                                            padding: 0,
+                                            border: '1px solid #cbd5e1',
+                                            borderRadius: '6px',
+                                            overflow: 'hidden',
+                                            background: '#0f172a',
+                                            cursor: 'pointer',
+                                            lineHeight: 0,
+                                          }}
+                                          title="Click to inspect captured proctoring frame"
+                                        >
+                                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                                          <img
+                                            src={evidenceUrlsByLogId[log.id]}
+                                            alt={`Proctor frame for ${log.event_type}`}
+                                            width="64"
+                                            height="48"
+                                            style={{ objectFit: 'cover', display: 'block' }}
+                                          />
+                                        </button>
+                                      ) : (
+                                        <span style={{ fontSize: '0.72rem', color: '#64748b', background: '#f1f5f9', padding: '4px 8px', borderRadius: '6px' }}>
+                                          📷 Snapshot saved
+                                        </span>
+                                      )
+                                    )}
+                                    <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontFamily: 'monospace' }}>
+                                      {new Date(log.created_at).toLocaleTimeString()}
+                                    </span>
+                                  </div>
                                 </div>
                               ))}
                             </div>
@@ -889,6 +1027,71 @@ export default function ExamResultsPage({ params }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {previewEvidence && (
+        <div
+          className="no-print"
+          onClick={() => setPreviewEvidence(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.75)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000,
+            padding: '16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              padding: '20px',
+              maxWidth: '520px',
+              width: '100%',
+              border: '1px solid #e2e8f0',
+              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', textTransform: 'capitalize' }}>
+                  📸 {previewEvidence.title}
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                  {previewEvidence.studentName} • {previewEvidence.timestamp}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewEvidence(null)}
+                className="btn btn-ghost btn-sm"
+                style={{ fontWeight: 700 }}
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            <div style={{ background: '#0f172a', borderRadius: '10px', overflow: 'hidden', marginBottom: '10px' }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewEvidence.url}
+                alt={previewEvidence.title}
+                style={{ width: '100%', maxHeight: '340px', objectFit: 'contain', display: 'block' }}
+              />
+            </div>
+
+            {previewEvidence.details && (
+              <p style={{ margin: 0, fontSize: '0.84rem', color: '#475569' }}>
+                {previewEvidence.details}
+              </p>
+            )}
           </div>
         </div>
       )}

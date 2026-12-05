@@ -108,8 +108,12 @@ CREATE TABLE IF NOT EXISTS public.cheat_logs (
   submission_id UUID REFERENCES public.submissions(id) ON DELETE CASCADE,
   event_type TEXT NOT NULL,
   details TEXT,
+  evidence_url TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- Optional safe migration for existing deployments (zero-breakage if skipped):
+ALTER TABLE public.cheat_logs ADD COLUMN IF NOT EXISTS evidence_url TEXT;
 
 -- ============================================
 -- Clean Up Old Policies (Drop previous policies)

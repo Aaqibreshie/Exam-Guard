@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { deleteSubmissionEvidence } from '@/lib/evidence-storage';
 
 export async function POST(request) {
   try {
@@ -51,6 +52,7 @@ export async function POST(request) {
     }
 
     if (mode === 'reset') {
+      await deleteSubmissionEvidence(adminSupabase, submission_id);
       await adminSupabase.from('cheat_logs').delete().eq('submission_id', submission_id);
       await adminSupabase.from('answers').delete().eq('submission_id', submission_id);
       const { error: delErr } = await adminSupabase.from('submissions').delete().eq('id', submission_id);
