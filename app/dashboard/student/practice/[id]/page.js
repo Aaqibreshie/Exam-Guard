@@ -36,9 +36,14 @@ export default function PracticeIDEPage({ params }) {
 
         if (fetchErr) throw fetchErr;
         if (!active) return;
+        const isCodingQuestion = data.question_type === 'coding' || data.question_type === 'project';
         const resolvedLang = data.options?.language || 'javascript';
         setQuestion(data);
-        setCode(data.starter_code || LANGUAGE_STARTER_TEMPLATES[resolvedLang] || '// Write your solution here');
+        setCode(
+          isCodingQuestion
+            ? (data.starter_code || LANGUAGE_STARTER_TEMPLATES[resolvedLang] || '// Write your solution here')
+            : ''
+        );
       } catch (err) {
         if (active) setError(err.message);
       } finally {
@@ -155,7 +160,7 @@ export default function PracticeIDEPage({ params }) {
               opacity: submitting ? 0.7 : 1
             }}
           >
-            {submitting ? 'Running...' : (question.question_type === 'mcq' ? 'Submit Answer' : 'Submit Code')}
+            {submitting ? 'Running...' : ((question.question_type === 'coding' || question.question_type === 'project') ? 'Submit Code' : 'Submit Answer')}
           </button>
         </div>
       </div>
@@ -164,8 +169,8 @@ export default function PracticeIDEPage({ params }) {
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         
         {/* Left Pane: Description */}
-        <div style={{ flex: '1', background: '#ffffff', padding: '40px 32px', overflowY: 'auto', borderRight: question.question_type === 'mcq' ? 'none' : '1px solid #e2e8f0', display: 'flex', justifyContent: question.question_type === 'mcq' ? 'center' : 'flex-start' }}>
-          <div style={{ width: '100%', maxWidth: question.question_type === 'mcq' ? '800px' : '100%' }}>
+        <div style={{ flex: '1', background: '#ffffff', padding: '40px 32px', overflowY: 'auto', borderRight: (question.question_type === 'coding' || question.question_type === 'project') ? '1px solid #e2e8f0' : 'none', display: 'flex', justifyContent: (question.question_type === 'coding' || question.question_type === 'project') ? 'flex-start' : 'center' }}>
+          <div style={{ width: '100%', maxWidth: (question.question_type === 'coding' || question.question_type === 'project') ? '100%' : '800px' }}>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '24px', color: '#0f172a' }}>
             {question.question}
           </h1>
@@ -209,6 +214,23 @@ export default function PracticeIDEPage({ params }) {
             </div>
           )}
 
+          {question.question_type === 'short_answer' && (
+            <div style={{ marginBottom: '24px', maxWidth: '800px' }}>
+              <label htmlFor="practiceShortAnswer" style={{ display: 'block', fontSize: '1rem', fontWeight: 600, color: '#334155', marginBottom: '10px' }}>
+                Your Answer:
+              </label>
+              <textarea
+                id="practiceShortAnswer"
+                rows={4}
+                className="form-textarea"
+                placeholder="Type your answer here..."
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                style={{ width: '100%', fontSize: '1rem' }}
+              />
+            </div>
+          )}
+
           {feedback && (
             <div style={{ 
               marginTop: '32px', padding: '16px', borderRadius: '8px',
@@ -237,7 +259,7 @@ export default function PracticeIDEPage({ params }) {
           </div>
         </div>
 
-        {question.question_type !== 'mcq' && (
+        {(question.question_type === 'coding' || question.question_type === 'project') && (
         <>
         {/* Right Pane: Code Editor */}
         <div style={{ flex: '1', display: 'flex', flexDirection: 'column' }}>

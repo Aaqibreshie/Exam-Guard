@@ -156,11 +156,26 @@ describe('question-parser', () => {
     assert.equal(jsonItems[0].correct_answer, 'Beta');
     assert.equal(jsonItems[1].question_type, 'coding');
 
-    const csvText = 'Question,OptionA,OptionB,OptionC,OptionD,CorrectAnswer,Points\n2+2?,3,4,5,6,4,2';
+    const csvText = 'Question,OptionA,OptionB,OptionC,OptionD,CorrectAnswer,Points\n"What does 2, 3 evaluate to?",3,4,5,6,3,2';
     const csvItems = parseCSV(csvText);
     assert.equal(csvItems.length, 1);
-    assert.equal(csvItems[0].correct_answer, '4');
+    assert.equal(csvItems[0].question_text, 'What does 2, 3 evaluate to?');
+    assert.equal(csvItems[0].correct_answer, '3');
     assert.equal(csvItems[0].points, 2);
+
+    const codingLangJson = parseJSON(
+      JSON.stringify([
+        {
+          question: 'Print input in Python',
+          type: 'coding',
+          options: { language: 'python' },
+          starter_code: 'def solution(x): return x',
+          test_cases: [{ input: '1', expected_output: '1' }],
+        },
+      ])
+    );
+    assert.equal(codingLangJson[0].question_type, 'coding');
+    assert.deepEqual(codingLangJson[0].options, { language: 'python' });
 
     assert.equal(autoDetectAndParse(csvText).length, 1);
   });

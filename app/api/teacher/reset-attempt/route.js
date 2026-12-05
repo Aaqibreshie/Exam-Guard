@@ -38,7 +38,7 @@ export async function POST(request) {
 
     const { data: examRow, error: examErr } = await adminSupabase
       .from('exams')
-      .select('id, created_by, duration_minutes, end_time')
+      .select('id, created_by, duration_minutes, end_time, max_warnings')
       .eq('id', submission.exam_id)
       .single();
 
@@ -76,8 +76,14 @@ export async function POST(request) {
       auto_submitted: false,
       started_at: adjustedStartedAt,
     };
+    const effectiveMaxWarnings = examRow.max_warnings ?? 3;
     if (reset_warnings) {
       updatePayload.warning_count = 0;
+    } else if (submission.status === 'expelled') {
+      // Lower warning_count below the expulsion threshold so the candidate is not immediately re-expelled on submit
+      updatePayload.warning_count = effectiveMaxWarnings === 0
+        ? 0
+        : Math.max(0, Math.min(Number(submission.warning_count) || 0, effectiveMaxWarnings - 1));
     }
 
     const { data: updatedSub, error: updErr } = await adminSupabase

@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import { getSubjectStyling } from '@/lib/subject-helpers';
 import { LANGUAGE_SAMPLE_TEST_CASES, LANGUAGE_STARTER_TEMPLATES } from '@/lib/code-harness';
+import { autoDetectAndParse } from '@/lib/question-parser';
 import { ConfirmModal } from '@/components/Modal';
 import BankImportModal from '@/components/BankImportModal';
 
@@ -617,130 +618,11 @@ const handleAddTestCase = () => {
     }
   };
 
-  // Parse bulk text/JSON/CSV
+  // Parse bulk text/JSON/CSV using shared parser (handles quoted CSVs & coding language metadata)
   const parseBulkInput = (rawText) => {
     const trimmed = rawText.trim();
     if (!trimmed) return [];
-
-    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        
-        let rawList = [];
-        if (Array.isArray(parsed)) {
-          rawList = parsed;
-        } else if (typeof parsed === 'object' && parsed !== null) {
-          if (Array.isArray(parsed.mcqs)) rawList = [...rawList, ...parsed.mcqs];
-          if (Array.isArray(parsed.coding_problems)) rawList = [...rawList, ...parsed.coding_problems];
-          if (Array.isArray(parsed.questions)) rawList = [...rawList, ...parsed.questions];
-          
-          if (rawList.length === 0) {
-             rawList = [parsed];
-          }
-        }
-
-        return rawList.map(item => {
-          let extractedOptions = item.options || null;
-          let correctAnswer = String(item.answer || item.correct_answer || item.correct || '');
-          
-          if (extractedOptions && !Array.isArray(extractedOptions) && typeof extractedOptions === 'object') {
-            if (extractedOptions[correctAnswer]) {
-              correctAnswer = String(extractedOptions[correctAnswer]);
-            }
-            extractedOptions = Object.values(extractedOptions);
-          }
-
-          return {
-            question_text: item.question || item.question_text || item.text || item.problem || '',
-            question_type: (item.type || item.question_type || (item.starter_code || item.test_cases || item.problem ? 'coding' : item.options ? 'mcq' : 'short_answer')).toLowerCase(),
-            options: extractedOptions,
-            correct_answer: correctAnswer,
-            starter_code: item.starter_code || '',
-            test_cases: item.test_cases || [],
-            points: parseInt(item.points || item.marks || (item.starter_code || item.problem ? 5 : 1))
-          };
-        }).filter(q => q.question_text && q.question_text.trim().length > 0);
-      } catch (err) {
-        // Fallback to text parsing
-      }
-    }
-
-    if (trimmed.includes(',') && trimmed.includes('\n')) {
-      const lines = trimmed.split('\n').filter(l => l.trim().length > 0);
-      const isHeader = lines[0].toLowerCase().includes('question');
-      const dataLines = isHeader ? lines.slice(1) : lines;
-      
-      const csvResults = [];
-      for (const line of dataLines) {
-        const parts = line.split(',').map(s => s.trim().replace(/^["']|["']$/g, ''));
-        if (parts.length >= 6) {
-          csvResults.push({
-            question_text: parts[0],
-            question_type: 'mcq',
-            options: [parts[1], parts[2], parts[3], parts[4]],
-            correct_answer: parts[5],
-            starter_code: '',
-            test_cases: [],
-            points: parseInt(parts[6]) || 1
-          });
-        }
-      }
-      if (csvResults.length > 0) return csvResults;
-    }
-
-    // Natural text parser
-    const questionsList = [];
-    const blocks = trimmed.split(/\n\s*\n+/);
-
-    for (const block of blocks) {
-      const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
-      if (lines.length === 0) continue;
-
-      let qText = lines[0].replace(/^(Q\d+[:.]?|\d+[\).])\s*/i, '');
-      let options = [];
-      let correctAnswer = '';
-      let points = 1;
-      let qType = 'mcq';
-
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i];
-        const optMatch = line.match(/^([A-Da-d])[\).:-]\s*(.+)$/);
-        const ansMatch = line.match(/^(Answer|Ans|Correct)[:.]?\s*(.+)$/i);
-        const ptsMatch = line.match(/^(Points|Marks)[:.]?\s*(\d+)$/i);
-
-        if (optMatch) {
-          options.push(optMatch[2].trim());
-        } else if (ansMatch) {
-          const ansVal = ansMatch[2].trim();
-          if (/^[A-D]$/i.test(ansVal) && options.length > 0) {
-            const idx = ansVal.toUpperCase().charCodeAt(0) - 65;
-            correctAnswer = options[idx] || ansVal;
-          } else {
-            correctAnswer = ansVal;
-          }
-        } else if (ptsMatch) {
-          points = parseInt(ptsMatch[2]) || 1;
-        }
-      }
-
-      if (options.length === 0) {
-        qType = 'short_answer';
-      }
-
-      if (qText) {
-        questionsList.push({
-          question_text: qText,
-          question_type: qType,
-          options: options.length > 0 ? options : null,
-          correct_answer: correctAnswer,
-          starter_code: '',
-          test_cases: [],
-          points
-        });
-      }
-    }
-
-    return questionsList;
+    return autoDetectAndParse(trimmed);
   };
 
   const handleBulkImport = async () => {
@@ -773,7 +655,7 @@ const handleAddTestCase = () => {
           question_text: q.question_text,
           question_type: (q.question_type === 'coding') ? 'project' : q.question_type,
           options: (q.question_type === 'project' || q.question_type === 'coding')
-            ? { is_coding: true, starter_code: q.starter_code || '', test_cases: q.test_cases || [] }
+            ? { is_coding: true, language: q.options?.language || 'javascript', starter_code: q.starter_code || '', test_cases: q.test_cases || [] }
             : q.options,
           correct_answer: q.correct_answer,
           points: q.points || 1,

@@ -3,9 +3,11 @@ import { createClient } from '@/lib/supabase/server';
 import {
   areOutputsEqual,
   buildPistonExecutionRequest,
+  executePistonWithRetry,
   extractPistonRunDetails,
   getNormalizedExpected,
-  PISTON_LANGUAGES
+  PISTON_LANGUAGES,
+  runPistonTestCasesPaced
 } from '@/lib/code-harness';
 
 export async function POST(req) {
@@ -31,19 +33,7 @@ export async function POST(req) {
     // If no test cases, run code once and return measured Piston runtime/memory
     if (!test_cases || test_cases.length === 0) {
       const execPayload = buildPistonExecutionRequest(code, langKey, '');
-      const start = Date.now();
-      const response = await fetch('https://emkc.org/api/v2/piston/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(execPayload)
-      });
-
-      const elapsedMs = Date.now() - start;
-      if (!response.ok) {
-        return NextResponse.json({ error: `Execution service error (HTTP ${response.status})` }, { status: 502 });
-      }
-
-      const data = await response.json();
+      const { data, elapsedMs } = await executePistonWithRetry(execPayload);
       const details = extractPistonRunDetails(data, elapsedMs);
 
       return NextResponse.json({
@@ -56,48 +46,40 @@ export async function POST(req) {
       });
     }
 
-    // Execute all test cases in parallel with unified language harnesses
-    const runResults = await Promise.all(
-      test_cases.map(async (tc, i) => {
+    // Execute test cases with pacing + retry to avoid Piston 429 rate limiting
+    const pacedRuns = await runPistonTestCasesPaced(
+      test_cases,
+      (tc) => {
         const rawInput = tc.input !== undefined ? String(tc.input).trim() : '';
-        const expectedRaw = getNormalizedExpected(tc);
-        const expectedStr =
-          typeof expectedRaw === 'object' && expectedRaw !== null
-            ? JSON.stringify(expectedRaw)
-            : String(expectedRaw ?? '').trim();
-
-        const execPayload = buildPistonExecutionRequest(code, langKey, rawInput);
-        const start = Date.now();
-        const response = await fetch('https://emkc.org/api/v2/piston/execute', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(execPayload)
-        });
-        const elapsedMs = Date.now() - start;
-
-        if (!response.ok) {
-          throw new Error(`Execution service returned HTTP ${response.status}`);
-        }
-
-        const data = await response.json();
-        const details = extractPistonRunDetails(data, elapsedMs);
-        const isPass = details.ok && areOutputsEqual(details.output, expectedRaw);
-
-        return {
-          index: i + 1,
-          description: tc.description || `Test Case #${i + 1}`,
-          input: rawInput,
-          expected: expectedStr,
-          actual: details.ok ? details.output : null,
-          passed: isPass,
-          error: details.ok ? null : details.error,
-          logs: [],
-          timeMs: details.runtimeMs,
-          memoryMb: details.memoryMb,
-          hidden: Boolean(tc.hidden)
-        };
-      })
+        return buildPistonExecutionRequest(code, langKey, rawInput);
+      }
     );
+
+    const runResults = pacedRuns.map(({ tc, index, data, elapsedMs }) => {
+      const rawInput = tc.input !== undefined ? String(tc.input).trim() : '';
+      const expectedRaw = getNormalizedExpected(tc);
+      const expectedStr =
+        typeof expectedRaw === 'object' && expectedRaw !== null
+          ? JSON.stringify(expectedRaw)
+          : String(expectedRaw ?? '').trim();
+
+      const details = extractPistonRunDetails(data, elapsedMs);
+      const isPass = details.ok && areOutputsEqual(details.output, expectedRaw);
+
+      return {
+        index: index + 1,
+        description: tc.description || `Test Case #${index + 1}`,
+        input: rawInput,
+        expected: expectedStr,
+        actual: details.ok ? details.output : null,
+        passed: isPass,
+        error: details.ok ? null : details.error,
+        logs: [],
+        timeMs: details.runtimeMs,
+        memoryMb: details.memoryMb,
+        hidden: Boolean(tc.hidden)
+      };
+    });
 
     let passed = 0;
     let totalRuntimeMs = 0;
