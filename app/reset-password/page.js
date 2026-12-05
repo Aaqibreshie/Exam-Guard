@@ -17,12 +17,12 @@ export default function ResetPasswordPage() {
   // When coming from an email link, Supabase sets the session in the URL hash,
   // which the client library uses to establish the session.
   useEffect(() => {
-    supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
-        // Ready to reset password
         console.log('Recovery mode active');
       }
     });
+    return () => subscription?.unsubscribe();
   }, [supabase]);
 
   const handleUpdate = async (e) => {
@@ -42,9 +42,21 @@ export default function ResetPasswordPage() {
 
       if (updateError) throw updateError;
       
+      let nextTarget = '/dashboard/student';
+      const { data: { user: updatedUser } } = await supabase.auth.getUser();
+      if (updatedUser) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', updatedUser.id)
+          .single();
+        const role = String(profile?.role || updatedUser.app_metadata?.role || 'student').toLowerCase();
+        if (role === 'teacher' || role === 'admin') nextTarget = '/dashboard/teacher';
+      }
+
       setSuccess(true);
       setTimeout(() => {
-        router.push('/dashboard');
+        router.push(nextTarget);
       }, 2000);
     } catch (err) {
       setError(err.message);

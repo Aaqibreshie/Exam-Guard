@@ -133,12 +133,11 @@ export default function TeacherExamDetailPage({ params }) {
         if (!active) return;
         setQuestions(normalizedQData);
 
-        // 3. Fetch Registered Students for this subject track
+        // 3. Fetch Registered Students across tracks
         const { data: studentList, error: studentErr } = await supabase
           .from('profiles')
           .select('id, full_name, batch, subject, created_at')
-          .eq('role', 'student')
-          .eq('subject', examData.subject);
+          .eq('role', 'student');
 
         if (studentErr) throw studentErr;
         if (!active) return;
@@ -362,7 +361,8 @@ export default function TeacherExamDetailPage({ params }) {
       setExam({
         ...exam,
         access_type: accessType,
-        allowed_batch: accessType === 'batch' ? allowedBatch : null
+        allowed_batch: accessType === 'batch' ? allowedBatch : null,
+        require_phone_sidecar: requirePhoneSidecar
       });
 
       showNotification('✅ Student access & batch permissions updated successfully!');
@@ -583,9 +583,7 @@ const handleAddTestCase = () => {
   };
 
   const handleUpdateTestCase = (index, field, value) => {
-    const updated = [...testCases];
-    updated[index][field] = value;
-    setTestCases(updated);
+    setTestCases((prev) => prev.map((tc, i) => (i === index ? { ...tc, [field]: value } : tc)));
   };
 
   const loadCodingPreset = (presetType) => {
@@ -1032,6 +1030,7 @@ Points: 2`);
                 <button
                   type="button"
                   onClick={() => {
+                    setEditingQuestionId(null);
                     setCreationMode('single');
                     setQType('coding');
                   }}
@@ -1049,6 +1048,7 @@ Points: 2`);
                 <button
                   type="button"
                   onClick={() => {
+                    setEditingQuestionId(null);
                     setCreationMode('single');
                     setQType('mcq');
                   }}
@@ -1060,6 +1060,7 @@ Points: 2`);
                 <button
                   type="button"
                   onClick={() => {
+                    setEditingQuestionId(null);
                     setCreationMode('single');
                     setQType('short_answer');
                   }}
@@ -1070,7 +1071,10 @@ Points: 2`);
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCreationMode('bulk')}
+                  onClick={() => {
+                    setEditingQuestionId(null);
+                    setCreationMode('bulk');
+                  }}
                   className={`btn btn-sm ${creationMode === 'bulk' ? 'btn-primary' : 'btn-ghost'}`}
                   style={{ borderRadius: '8px' }}
                 >
@@ -1078,7 +1082,10 @@ Points: 2`);
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCreationMode('bank')}
+                  onClick={() => {
+                    setEditingQuestionId(null);
+                    setCreationMode('bank');
+                  }}
                   className={`btn btn-sm ${creationMode === 'bank' ? 'btn-primary' : 'btn-ghost'}`}
                   style={{ borderRadius: '8px', background: creationMode === 'bank' ? '#4f46e5' : '#e0e7ff', color: creationMode === 'bank' ? '#ffffff' : '#4338ca', border: creationMode === 'bank' ? 'none' : '1px solid #c7d2fe' }}
                 >
@@ -1313,7 +1320,7 @@ Points: 2`);
                             testCases.length === 1 &&
                             testCases[0].description === (LANGUAGE_SAMPLE_TEST_CASES[qLanguage]?.[0]?.description || 'Sample Test Case 1');
                           if (isDefaultTestCase && LANGUAGE_SAMPLE_TEST_CASES[nextLang]) {
-                            setTestCases(LANGUAGE_SAMPLE_TEST_CASES[nextLang]);
+                            setTestCases(LANGUAGE_SAMPLE_TEST_CASES[nextLang].map((tc) => ({ ...tc })));
                           }
                           setQLanguage(nextLang);
                         }}

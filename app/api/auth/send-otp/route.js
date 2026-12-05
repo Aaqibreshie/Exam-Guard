@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { createClient } from '@/lib/supabase/server';
 import { saveOtp } from '@/lib/otp-store';
 import { sendOtpEmail } from '@/lib/email-service';
@@ -28,8 +29,8 @@ export async function POST(request) {
     }
     const safeRole = roleCheck.role;
 
-    // Generate random 6-digit OTP
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically random 6-digit OTP
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
 
     // Store hashed OTP + non-sensitive profile metadata (never plaintext password)
     await saveOtp(cleanEmail, otpCode, {

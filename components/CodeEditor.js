@@ -18,7 +18,9 @@ export default function CodeEditor({
   readOnly = false,
   height = '360px'
 }) {
-  const [code, setCode] = useState(initialCode || starterCode || '');
+  const [code, setCode] = useState(
+    initialCode !== undefined && initialCode !== null ? initialCode : (starterCode ?? '')
+  );
   const [isRunning, setIsRunning] = useState(false);
   const [testResults, setTestResults] = useState(null);
   const [activeTab, setActiveTab] = useState('tests'); // 'tests' | 'console'
@@ -26,12 +28,12 @@ export default function CodeEditor({
   const codeRef = useRef(code);
   codeRef.current = code;
 
-  // Sync internal state if initialCode changes
+  // Sync internal state if initialCode changes (preserving intentionally cleared "")
   useEffect(() => {
-    if (initialCode !== undefined && initialCode !== codeRef.current) {
-      setCode(initialCode || starterCode || '');
+    if (initialCode !== undefined && initialCode !== null && initialCode !== codeRef.current) {
+      setCode(initialCode);
     }
-  }, [initialCode, starterCode]);
+  }, [initialCode]);
 
   const handleEditorChange = (value) => {
     const val = value || '';
@@ -259,7 +261,7 @@ export default function CodeEditor({
                 <div style={{ color: '#94a3b8', fontSize: '0.8rem' }}>
                   {testResults.rawExecution?.success 
                     ? 'Code executed successfully without runtime errors.' 
-                    : `Execution Error: ${testResults.rawExecution?.error}`}
+                    : `Execution Error: ${testResults.rawExecution?.error || 'Execution failed without additional output.'}`}
                 </div>
               ) : (
                 testResults.results.map((r, idx) => (

@@ -187,7 +187,25 @@ export async function POST(request) {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      // Handle concurrent start requests hitting UNIQUE(exam_id, student_id)
+      if (error.code === '23505') {
+        const { data: racedSub } = await adminSupabase
+          .from('submissions')
+          .select('*')
+          .eq('exam_id', exam_id)
+          .eq('student_id', user.id)
+          .single();
+
+        if (racedSub) {
+          if (racedSub.status !== 'in_progress') {
+            return NextResponse.json({ error: 'Exam already submitted' }, { status: 400 });
+          }
+          return NextResponse.json({ submission: racedSub, verified: true });
+        }
+      }
+      throw error;
+    }
     return NextResponse.json({ submission });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -268,62 +286,66 @@ export async function PATCH(request) {
     let totalScore = 0;
     let totalPossible = 0;
 
-    // Evaluate all questions concurrently (coding questions execute safely via Piston/AI fallback)
-    const evaluatedList = await Promise.all(
-      (questions || []).map(async (q) => {
-        const qPoints = Math.max(1, parseInt(q.points, 10) || 1);
-        const studentAnswer = safeAnswers[q.id];
+    // Evaluate questions sequentially so Piston coding calls honor rate limits without 429 bursts
+    const evaluatedList = [];
+    for (const q of questions || []) {
+      const qPoints = Math.max(1, parseInt(q.points, 10) || 1);
+      const studentAnswer = safeAnswers[q.id];
 
-        let parsedOptions = q.options;
-        if (typeof parsedOptions === 'string') {
-          try {
-            parsedOptions = JSON.parse(parsedOptions);
-          } catch {
-            parsedOptions = q.options;
-          }
+      let parsedOptions = q.options;
+      if (typeof parsedOptions === 'string') {
+        try {
+          parsedOptions = JSON.parse(parsedOptions);
+        } catch {
+          parsedOptions = q.options;
         }
+      }
 
-        let effectiveType = q.question_type;
-        if (parsedOptions && typeof parsedOptions === 'object' && !Array.isArray(parsedOptions)) {
-          if (parsedOptions.is_coding || parsedOptions.starter_code) {
-            effectiveType = 'coding';
-          }
-        }
+      const hasTopLevelTests = Array.isArray(q.test_cases) && q.test_cases.length > 0;
+      const hasOptionCoding =
+        parsedOptions &&
+        typeof parsedOptions === 'object' &&
+        !Array.isArray(parsedOptions) &&
+        Boolean(parsedOptions.is_coding || parsedOptions.starter_code || (Array.isArray(parsedOptions.test_cases) && parsedOptions.test_cases.length > 0));
 
-        let pointsEarned = 0;
-        let isCorrect = false;
+      let effectiveType = q.question_type;
+      if (hasOptionCoding || (effectiveType === 'project' && (hasTopLevelTests || q.starter_code))) {
+        effectiveType = 'coding';
+      }
 
-        if (studentAnswer !== undefined && studentAnswer !== null && String(studentAnswer).trim() !== '') {
-          if (effectiveType === 'project') {
-            isCorrect = null;
-            pointsEarned = 0;
-          } else if (effectiveType === 'coding') {
-            const codeEval = await evaluateCodingAnswer(
-              { ...q, question_type: 'coding', options: parsedOptions },
-              studentAnswer
-            );
-            isCorrect = codeEval.is_correct;
-            pointsEarned = codeEval.points_earned;
-          } else if (q.correct_answer !== undefined && q.correct_answer !== null) {
-            if (String(studentAnswer).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase()) {
-              isCorrect = true;
-              pointsEarned = qPoints;
-            }
-          }
-        } else if (effectiveType === 'project') {
-          isCorrect = false;
+      let pointsEarned = 0;
+      let isCorrect = false;
+
+      if (studentAnswer !== undefined && studentAnswer !== null && String(studentAnswer).trim() !== '') {
+        if (effectiveType === 'project') {
+          isCorrect = null;
           pointsEarned = 0;
+        } else if (effectiveType === 'coding') {
+          const codeEval = await evaluateCodingAnswer(
+            { ...q, question_type: 'coding', options: parsedOptions },
+            studentAnswer
+          );
+          isCorrect = codeEval.is_correct;
+          pointsEarned = codeEval.points_earned;
+        } else if (q.correct_answer !== undefined && q.correct_answer !== null) {
+          if (String(studentAnswer).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase()) {
+            isCorrect = true;
+            pointsEarned = qPoints;
+          }
         }
+      } else if (effectiveType === 'project') {
+        isCorrect = false;
+        pointsEarned = 0;
+      }
 
-        return {
-          q,
-          qPoints,
-          studentAnswer,
-          isCorrect,
-          pointsEarned
-        };
-      })
-    );
+      evaluatedList.push({
+        q,
+        qPoints,
+        studentAnswer,
+        isCorrect,
+        pointsEarned
+      });
+    }
 
     const answerInserts = [];
     for (const item of evaluatedList) {
@@ -365,10 +387,20 @@ export async function PATCH(request) {
       .from('submissions')
       .update(updates)
       .eq('id', submission_id)
+      .eq('status', 'in_progress')
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
+
+    if (!updatedSubmission) {
+      const { data: finalSubmission } = await adminSupabase
+        .from('submissions')
+        .select('*')
+        .eq('id', submission_id)
+        .single();
+      return NextResponse.json({ submission: finalSubmission || submission, already_submitted: true });
+    }
 
     return NextResponse.json({ submission: updatedSubmission });
   } catch (error) {

@@ -102,6 +102,19 @@ export async function POST(request) {
 
     if (!exam_id) return NextResponse.json({ error: 'exam_id required' }, { status: 400 });
 
+    const cleanQuestionText = typeof question_text === 'string' ? question_text.trim() : '';
+    if (!cleanQuestionText) {
+      return NextResponse.json({ error: 'question_text is required' }, { status: 400 });
+    }
+
+    const allowedTypes = new Set(['mcq', 'short_answer', 'coding', 'project']);
+    const normalizedType = String(question_type || 'mcq').trim().toLowerCase();
+    if (!allowedTypes.has(normalizedType)) {
+      return NextResponse.json({ error: 'Invalid question_type' }, { status: 400 });
+    }
+
+    const parsedPoints = Math.max(1, Math.min(100, parseInt(points, 10) || 1));
+
     const { data: exam } = await adminSupabase
       .from('exams')
       .select('created_by')
@@ -121,21 +134,47 @@ export async function POST(request) {
 
     const order_index = currentQuestions?.length ? currentQuestions[0].order_index + 1 : 1;
 
-    const { data: question, error } = await adminSupabase
+    let { data: question, error } = await adminSupabase
       .from('questions')
       .insert({
         exam_id,
-        question_text,
-        question_type,
+        question_text: cleanQuestionText,
+        question_type: normalizedType,
         options,
         correct_answer,
-        points,
+        points: parsedPoints,
         order_index,
         starter_code: starter_code || null,
-        test_cases: test_cases || []
+        test_cases: Array.isArray(test_cases) ? test_cases : []
       })
       .select()
       .single();
+
+    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+      const isCode = normalizedType === 'coding' || normalizedType === 'project';
+      const fallbackOptions = isCode
+        ? {
+            is_coding: true,
+            language: (options && typeof options === 'object' && options.language) || 'javascript',
+            starter_code: starter_code || (options && typeof options === 'object' ? options.starter_code : '') || '',
+            test_cases: Array.isArray(test_cases) ? test_cases : ((options && typeof options === 'object' && Array.isArray(options.test_cases)) ? options.test_cases : [])
+          }
+        : options;
+
+      ({ data: question, error } = await adminSupabase
+        .from('questions')
+        .insert({
+          exam_id,
+          question_text: cleanQuestionText,
+          question_type: normalizedType === 'coding' ? 'project' : normalizedType,
+          options: fallbackOptions,
+          correct_answer: isCode ? null : correct_answer,
+          points: parsedPoints,
+          order_index
+        })
+        .select()
+        .single());
+    }
 
     if (error) throw error;
     return NextResponse.json({ question });

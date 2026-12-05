@@ -17,7 +17,13 @@ export async function POST(request) {
     const body = await request.json();
     const { submission_id, answers } = body;
 
-    if (!submission_id || !answers || Object.keys(answers).length === 0) {
+    if (
+      !submission_id ||
+      !answers ||
+      typeof answers !== 'object' ||
+      Array.isArray(answers) ||
+      Object.keys(answers).length === 0
+    ) {
       return NextResponse.json({ success: true, message: 'No answers to save' });
     }
 
@@ -36,24 +42,35 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Exam already submitted' }, { status: 400 });
     }
 
-    const { data: examMeta } = await adminSupabase
-      .from('exams')
-      .select('duration_minutes, end_time')
-      .eq('id', submission.exam_id)
-      .single();
+    const [{ data: examMeta }, { data: validQuestions }] = await Promise.all([
+      adminSupabase
+        .from('exams')
+        .select('duration_minutes, end_time')
+        .eq('id', submission.exam_id)
+        .single(),
+      adminSupabase
+        .from('questions')
+        .select('id')
+        .eq('exam_id', submission.exam_id),
+    ]);
 
     const deadlineMs = getSubmissionDeadlineMs(submission, examMeta);
     if (deadlineMs && Date.now() > deadlineMs) {
       return NextResponse.json({ error: 'Examination time limit exceeded' }, { status: 403 });
     }
 
+    const validQuestionIds = new Set((validQuestions || []).map((q) => q.id));
     const rows = Object.entries(answers)
-      .filter(([, val]) => val !== undefined && val !== null)
+      .filter(([qid, val]) => validQuestionIds.has(qid) && val !== undefined && val !== null)
       .map(([question_id, student_answer]) => ({
         submission_id,
         question_id,
         student_answer: String(student_answer)
       }));
+
+    if (rows.length === 0) {
+      return NextResponse.json({ success: true, message: 'No valid answers to save' });
+    }
 
     await saveAnswerBatch(adminSupabase, submission_id, rows, ['student_answer']);
 

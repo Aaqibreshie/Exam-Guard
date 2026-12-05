@@ -251,12 +251,35 @@ button, input, select, textarea {
   top: 0;
   z-index: 50;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 14px 32px;
   background: #ffffff;
   border-bottom: 1px solid #eaecf0;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
+}
+
+@media (max-width: 768px) {
+  .navbar {
+    padding: 12px 16px;
+  }
+  .navbar-links {
+    order: 3;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .navbar-link-item {
+    padding: 6px 10px;
+    font-size: 0.82rem;
+  }
+  .user-name {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .navbar-brand a {

@@ -60,16 +60,25 @@ export default function TeacherProfilePage() {
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
+    if (!profile) {
+      setError('Profile could not be loaded. Please refresh and try again.');
+      return;
+    }
+
     setUpdating(true);
     setError('');
     setMessage('');
 
     try {
-      if (fullName !== profile.full_name) {
-        await supabase
+      const trimmedName = fullName.trim();
+      if (trimmedName !== (profile.full_name || '')) {
+        const { error: profErr } = await supabase
           .from('profiles')
-          .update({ full_name: fullName })
+          .update({ full_name: trimmedName })
           .eq('id', profile.id);
+        if (profErr) throw profErr;
+
+        await supabase.auth.updateUser({ data: { full_name: trimmedName } }).catch(() => {});
       }
 
       if (password) {
@@ -79,7 +88,7 @@ export default function TeacherProfilePage() {
 
       setMessage('Profile updated successfully!');
       setPassword(''); // clear password field
-      setProfile({ ...profile, full_name: fullName });
+      setProfile({ ...profile, full_name: trimmedName });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -107,7 +116,7 @@ export default function TeacherProfilePage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         
         {/* Row 1: Profile Avatar & Quick Stats */}
-        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '24px' }}>
           {/* Avatar Card */}
           <div className="glass-card-static" style={{ padding: '32px', textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
             <div style={{ 
@@ -128,7 +137,7 @@ export default function TeacherProfilePage() {
           </div>
 
           {/* Quick Stats */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '24px' }}>
             <div className="glass-card-static" style={{ padding: '32px', display: 'flex', alignItems: 'center', gap: '20px' }}>
               <div style={{ width: '64px', height: '64px', borderRadius: '16px', background: 'var(--accent-cyan-light)', color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>
                 📚

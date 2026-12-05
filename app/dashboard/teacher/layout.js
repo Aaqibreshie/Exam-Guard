@@ -11,16 +11,22 @@ export default async function TeacherDashboardLayout({ children }) {
     redirect('/login');
   }
 
-  const userRole = user.user_metadata?.role || 'teacher';
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role, full_name, subject')
+    .eq('id', user.id)
+    .single();
+
+  const userRole = String(profile?.role || user.app_metadata?.role || 'student').trim().toLowerCase();
   if (userRole !== 'teacher' && userRole !== 'admin') {
     redirect('/dashboard/student');
   }
 
   const teacherProfile = {
     id: user.id,
-    full_name: user.user_metadata?.full_name || 'Instructor',
-    role: 'teacher',
-    subject: user.user_metadata?.subject
+    full_name: profile?.full_name || user.user_metadata?.full_name || 'Instructor',
+    role: userRole,
+    subject: profile?.subject ?? user.user_metadata?.subject
   };
 
   return (

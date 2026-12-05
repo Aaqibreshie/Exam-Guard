@@ -89,16 +89,25 @@ export default function StudentProfilePage() {
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
+    if (!profile) {
+      setError('Profile could not be loaded. Please refresh and try again.');
+      return;
+    }
+
     setUpdating(true);
     setError('');
     setMessage('');
 
     try {
-      if (fullName !== profile.full_name) {
-        await supabase
+      const trimmedName = fullName.trim();
+      if (trimmedName !== (profile.full_name || '')) {
+        const { error: profErr } = await supabase
           .from('profiles')
-          .update({ full_name: fullName })
+          .update({ full_name: trimmedName })
           .eq('id', profile.id);
+        if (profErr) throw profErr;
+
+        await supabase.auth.updateUser({ data: { full_name: trimmedName } }).catch(() => {});
       }
 
       if (password) {
@@ -110,7 +119,7 @@ export default function StudentProfilePage() {
       setPassword(''); // clear password field
       
       // Update local state
-      setProfile({ ...profile, full_name: fullName });
+      setProfile({ ...profile, full_name: trimmedName });
     } catch (err) {
       setError(err.message);
     } finally {

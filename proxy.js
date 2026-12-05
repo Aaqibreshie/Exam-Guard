@@ -39,41 +39,58 @@ export async function proxy(request) {
       }
     );
 
+    const redirectWithCookies = (targetPath) => {
+      const redirectRes = NextResponse.redirect(new URL(targetPath, request.url));
+      response.cookies.getAll().forEach((cookie) => {
+        redirectRes.cookies.set(cookie);
+      });
+      return redirectRes;
+    };
+
     const { data: { user } } = await supabase.auth.getUser();
 
     // Redirect unauthenticated users away from dashboard
     if (!user && pathname.startsWith('/dashboard')) {
-      return NextResponse.redirect(new URL('/login', request.url));
+      return redirectWithCookies('/login');
     }
+
+    let role = 'student';
+    if (user) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .single();
+      role = String(profile?.role || user.app_metadata?.role || 'student').trim().toLowerCase();
+    }
+    const isInstructor = role === 'teacher' || role === 'admin';
 
     // Redirect authenticated users away from login page
     if (user && pathname === '/login') {
-      const role = user.user_metadata?.role;
-      const isInstructor = role === 'teacher' || role === 'admin';
       const target = isInstructor ? '/dashboard/teacher' : '/dashboard/student';
-      return NextResponse.redirect(new URL(target, request.url));
+      return redirectWithCookies(target);
     }
 
     if (user && pathname.startsWith('/dashboard')) {
-      const role = user.user_metadata?.role;
-      const isInstructor = role === 'teacher' || role === 'admin';
-
       // Redirect /dashboard to appropriate sub-route
       if (pathname === '/dashboard' || pathname === '/dashboard/') {
         const target = isInstructor ? '/dashboard/teacher' : '/dashboard/student';
-        return NextResponse.redirect(new URL(target, request.url));
+        return redirectWithCookies(target);
       }
 
       // Prevent cross-role access
       if (pathname.startsWith('/dashboard/teacher') && !isInstructor) {
-        return NextResponse.redirect(new URL('/dashboard/student', request.url));
+        return redirectWithCookies('/dashboard/student');
       }
       if (pathname.startsWith('/dashboard/student') && isInstructor) {
-        return NextResponse.redirect(new URL('/dashboard/teacher', request.url));
+        return redirectWithCookies('/dashboard/teacher');
       }
     }
   } catch (err) {
     console.error('Proxy execution error:', err);
+    if (pathname.startsWith('/dashboard')) {
+      return NextResponse.redirect(new URL('/login', request.url));
+    }
   }
 
   return response;

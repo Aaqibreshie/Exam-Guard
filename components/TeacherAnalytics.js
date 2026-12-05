@@ -52,7 +52,7 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
         Advanced Analytics
       </h2>
       
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '24px' }}>
         
         {/* Exam Performance Chart */}
         <motion.div 

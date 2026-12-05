@@ -73,7 +73,7 @@ export async function GET(request) {
       .eq('id', targetExamId)
       .single();
 
-    if (isInstructor && examRaw && examRaw.created_by !== user.id && !isAdmin) {
+    if (isInstructor && (!examRaw || (examRaw.created_by !== user.id && !isAdmin))) {
       return NextResponse.json({ error: 'Forbidden: You do not own this exam' }, { status: 403 });
     }
 
@@ -153,10 +153,11 @@ export async function GET(request) {
 
       let sanitizedOptions = parsedOptions || null;
       if (!keyUnlocked && sanitizedOptions && typeof sanitizedOptions === 'object' && !Array.isArray(sanitizedOptions)) {
+        const { correct_answer: _omittedOptionAnswer, ...restOptions } = sanitizedOptions;
         sanitizedOptions = {
-          ...sanitizedOptions,
-          ...(Array.isArray(sanitizedOptions.test_cases)
-            ? { test_cases: sanitizedOptions.test_cases.filter((item) => !item?.hidden) }
+          ...restOptions,
+          ...(Array.isArray(restOptions.test_cases)
+            ? { test_cases: restOptions.test_cases.filter((item) => !item?.hidden) }
             : {}),
         };
       }

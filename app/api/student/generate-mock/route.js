@@ -17,8 +17,8 @@ export async function POST(request) {
       userApiKey = ''
     } = body;
 
-    // Must be authenticated if using server's GEMINI_API_KEY
-    if (!user && !userApiKey) {
+    // Must be authenticated to use mock generation API
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized: Please log in to generate mock exams.' }, { status: 401 });
     }
 
@@ -145,7 +145,7 @@ Return ONLY a valid JSON array of objects with NO markdown fences:
 
   for (const model of models) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

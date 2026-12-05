@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { isStudentEligibleForExam } from '@/lib/submission-guard';
 
 export async function GET(request) {
   try {
@@ -57,6 +58,14 @@ export async function GET(request) {
         return NextResponse.json({ error: 'Exam not found' }, { status: 404 });
       }
 
+      const accessCheck = await isStudentEligibleForExam({ adminSupabase, exam, user });
+      if (!accessCheck.eligible) {
+        return NextResponse.json(
+          { error: 'Exam not available for your account or cohort' },
+          { status: accessCheck.code === 'ARCHIVED' || accessCheck.code === 'NOT_FOUND' ? 404 : 403 }
+        );
+      }
+
       const { passcode, ...safeExam } = exam;
       return NextResponse.json({
         exam: {
@@ -66,20 +75,47 @@ export async function GET(request) {
       });
     }
 
-    const { data: rawExams, error } = await adminSupabase
-      .from('exams')
-      .select(`${safeColumns}, passcode`)
-      .eq('is_published', true)
-      .order('created_at', { ascending: false });
+    const [{ data: rawExams, error }, { data: studentProfile }, { data: candidateRows }] = await Promise.all([
+      adminSupabase
+        .from('exams')
+        .select(`${safeColumns}, passcode`)
+        .eq('is_published', true)
+        .order('created_at', { ascending: false }),
+      adminSupabase
+        .from('profiles')
+        .select('batch')
+        .eq('id', user.id)
+        .single(),
+      adminSupabase
+        .from('exam_candidates')
+        .select('exam_id')
+        .eq('student_id', user.id),
+    ]);
 
     if (error) throw error;
 
-    const exams = (rawExams || []).map(({ passcode, ...rest }) => ({
-      ...rest,
-      has_passcode: Boolean(passcode && String(passcode).trim() !== '')
-    }));
+    const studentBatch = studentProfile?.batch || user.user_metadata?.batch || 'Batch 1 (Morning)';
+    const candidateExamIds = new Set((candidateRows || []).map((row) => row.exam_id));
 
-    return NextResponse.json({ exams });
+    const visibleExams = [];
+    for (const exam of rawExams || []) {
+      const accessCheck = await isStudentEligibleForExam({
+        adminSupabase,
+        exam,
+        user,
+        preloadedBatch: studentBatch,
+        preloadedCandidateExamIds: candidateExamIds,
+      });
+      if (!accessCheck.eligible) continue;
+
+      const { passcode, ...rest } = exam;
+      visibleExams.push({
+        ...rest,
+        has_passcode: Boolean(passcode && String(passcode).trim() !== ''),
+      });
+    }
+
+    return NextResponse.json({ exams: visibleExams });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -214,21 +250,48 @@ export async function PATCH(request) {
     ];
     const safeUpdates = {};
     for (const key of allowedFields) {
-      if (updates[key] !== undefined) {
-        safeUpdates[key] = updates[key];
+      if (updates[key] === undefined) continue;
+      let val = updates[key];
+
+      if (key === 'duration_minutes') {
+        val = Math.max(1, Math.min(600, parseInt(val, 10) || 60));
+      } else if (key === 'max_warnings') {
+        const parsed = parseInt(val, 10);
+        val = Number.isNaN(parsed) ? 3 : Math.max(0, Math.min(50, parsed));
+      } else if (key === 'access_type') {
+        val = ['all', 'batch', 'selected'].includes(val) ? val : 'all';
+      } else if (key === 'start_time' || key === 'end_time' || key === 'passcode' || key === 'allowed_batch') {
+        val = val === '' ? null : val;
+      } else if (key === 'is_published' || key === 'require_phone_sidecar' || key === 'require_webcam' || key === 'shuffle_questions' || key === 'shuffle_options') {
+        val = Boolean(val);
       }
+
+      safeUpdates[key] = val;
     }
 
     if (Object.keys(safeUpdates).length === 0) {
       return NextResponse.json({ error: 'No valid update fields provided' }, { status: 400 });
     }
 
-    const { data: exam, error } = await adminSupabase
+    let { data: exam, error } = await adminSupabase
       .from('exams')
       .update(safeUpdates)
       .eq('id', id)
       .select()
       .single();
+
+    if (error && (error.message?.includes('shuffle_') || error.code === 'PGRST204' || error.code === '42703')) {
+      const { shuffle_questions: _sq, shuffle_options: _so, ...fallbackUpdates } = safeUpdates;
+      if (Object.keys(fallbackUpdates).length === 0) {
+        return NextResponse.json({ exam: existingExam });
+      }
+      ({ data: exam, error } = await adminSupabase
+        .from('exams')
+        .update(fallbackUpdates)
+        .eq('id', id)
+        .select()
+        .single());
+    }
 
     if (error) throw error;
     return NextResponse.json({ exam });

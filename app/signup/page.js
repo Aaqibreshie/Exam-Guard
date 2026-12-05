@@ -13,6 +13,8 @@ export default function Signup() {
   const [role, setRole] = useState('student');
   const [subject, setSubject] = useState('mern');
   const [batch, setBatch] = useState('Batch 1 (Morning)');
+  const [inviteCode, setInviteCode] = useState('');
+  const redirectTimeoutRef = useRef(null);
   
   // OTP state (6 digits)
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
@@ -37,6 +39,12 @@ export default function Signup() {
     }
     return () => clearInterval(timer);
   }, [resendCooldown]);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimeoutRef.current) clearTimeout(redirectTimeoutRef.current);
+    };
+  }, []);
 
   // Email format validation helper
   const isValidEmail = (emailStr) => {
@@ -75,6 +83,7 @@ export default function Signup() {
           fullName: fullName.trim(),
           password,
           role,
+          inviteCode: role === 'teacher' ? inviteCode.trim() : undefined,
           subject: role === 'student' ? subject : null,
           batch: role === 'student' ? batch : null
         })
@@ -190,18 +199,23 @@ export default function Signup() {
       }
 
       // Sync browser client authentication
+      let signInOk = true;
       try {
-        await supabase.auth.signInWithPassword({
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password
         });
-      } catch (_) {}
+        if (signInErr) signInOk = false;
+      } catch (_) {
+        signInOk = false;
+      }
 
       setStep('success');
 
-      // Redirect after brief celebration
-      setTimeout(() => {
-        if (role === 'teacher' || role === 'admin') {
+      redirectTimeoutRef.current = setTimeout(() => {
+        if (!signInOk) {
+          router.push('/login');
+        } else if (role === 'teacher' || role === 'admin') {
           router.push('/dashboard/teacher');
         } else {
           router.push('/dashboard/student');
@@ -230,6 +244,7 @@ export default function Signup() {
           fullName: fullName.trim(),
           password,
           role,
+          inviteCode: role === 'teacher' ? inviteCode.trim() : undefined,
           subject: role === 'student' ? subject : null,
           batch: role === 'student' ? batch : null
         })
@@ -366,6 +381,21 @@ export default function Signup() {
                   minLength={6}
                 />
               </div>
+
+              {/* Optional Faculty Invite Code (shown for teachers when required) */}
+              {role === 'teacher' && (
+                <div className="form-group">
+                  <label htmlFor="inviteCode">Faculty Invite Code (if required)</label>
+                  <input
+                    id="inviteCode"
+                    type="text"
+                    placeholder="Optional unless enforced by institution"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    className="form-input"
+                  />
+                </div>
+              )}
 
               {/* Subject & Batch (Only for students) */}
               {role === 'student' && (

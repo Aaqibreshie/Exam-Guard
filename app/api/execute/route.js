@@ -30,6 +30,14 @@ export async function POST(req) {
       return NextResponse.json({ error: `Language ${language} is not supported yet.` }, { status: 400 });
     }
 
+    if (test_cases !== undefined && test_cases !== null && !Array.isArray(test_cases)) {
+      return NextResponse.json({ error: 'test_cases must be an array' }, { status: 400 });
+    }
+
+    if (Array.isArray(test_cases) && test_cases.length > 25) {
+      return NextResponse.json({ error: 'Maximum 25 test cases allowed per execution request' }, { status: 400 });
+    }
+
     // If no test cases, run code once and return measured Piston runtime/memory
     if (!test_cases || test_cases.length === 0) {
       const execPayload = buildPistonExecutionRequest(code, langKey, '');

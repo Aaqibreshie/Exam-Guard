@@ -146,9 +146,19 @@ export default function QuestionBankPage() {
       }
 
       const toInsert = parsed.map((q, i) => {
-        let inferredLang = 'python';
-        if (qSubject && qSubject.toLowerCase().includes('javascript')) inferredLang = 'javascript';
-        if (qSubject && qSubject.toLowerCase().includes('java') && !qSubject.toLowerCase().includes('script')) inferredLang = 'java';
+        const effectiveSubject = q.subject || qSubject || 'General';
+        const subjLower = effectiveSubject.toLowerCase();
+        const codeStr = String(q.starter_code || '');
+        let inferredLang = 'javascript';
+        if (subjLower.includes('python') || /\bdef\s+[A-Za-z_]\w*\s*\(/.test(codeStr)) {
+          inferredLang = 'python';
+        } else if (subjLower.includes('java') && !subjLower.includes('javascript')) {
+          inferredLang = 'java';
+        } else if (subjLower.includes('c++') || subjLower.includes('cpp')) {
+          inferredLang = 'cpp';
+        } else if (subjLower.includes('rust')) {
+          inferredLang = 'rust';
+        }
         
         const isCodeType = q.question_type === 'coding' || q.question_type === 'project';
         const resolvedLang = q.options?.language || q.language || inferredLang;
@@ -161,7 +171,7 @@ export default function QuestionBankPage() {
           options: finalOptions,
           correct_answer: q.correct_answer || null,
           points: q.points || 1,
-          subject: qSubject || 'General',
+          subject: effectiveSubject,
           starter_code: q.starter_code || null,
           test_cases: q.test_cases || []
         };
@@ -493,7 +503,7 @@ export default function QuestionBankPage() {
                         const newOpts = [...qOptions];
                         newOpts[i] = e.target.value;
                         setQOptions(newOpts);
-                        if (qAnswer === opt) setQAnswer(e.target.value);
+                        if (opt && qAnswer === opt) setQAnswer(e.target.value);
                       }}
                     />
                   </div>
@@ -633,7 +643,14 @@ export default function QuestionBankPage() {
 
             <div className="form-group" style={{ maxWidth: '200px' }}>
               <label className="form-label">Points</label>
-              <input type="number" min="1" className="form-input" value={qPoints} onChange={e => setQPoints(parseInt(e.target.value))} required />
+              <input
+                type="number"
+                min="1"
+                className="form-input"
+                value={qPoints}
+                onChange={e => setQPoints(e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10) || 1))}
+                required
+              />
             </div>
 
             <button type="submit" className="btn btn-primary" disabled={addLoading}>

@@ -67,26 +67,28 @@ export default function MockTestPage() {
 
   // Timer countdown during active test
   const handleFinishTestRef = useRef(null);
+  const isFinishingRef = useRef(false);
 
+  const hasMockTime = timeLeft > 0;
   useEffect(() => {
-    if (!activeTest || evaluationResult || timeLeft <= 0) return;
+    if (!activeTest || evaluationResult || !hasMockTime) return;
 
     const timer = setInterval(() => {
-      setTimeLeft(t => {
-        if (t <= 1) {
-          clearInterval(timer);
-          handleFinishTestRef.current?.(true);
-          return 0;
-        }
-        return t - 1;
-      });
+      setTimeLeft(t => (t <= 1 ? 0 : t - 1));
     }, 1000);
 
     return () => clearInterval(timer);
+  }, [activeTest, evaluationResult, hasMockTime]);
+
+  useEffect(() => {
+    if (activeTest && !evaluationResult && timeLeft === 0) {
+      handleFinishTestRef.current?.(true);
+    }
   }, [activeTest, evaluationResult, timeLeft]);
 
   // Handle Generating Mock Test
   const handleGenerateTest = async () => {
+    isFinishingRef.current = false;
     setIsGenerating(true);
     setGenError('');
 
@@ -166,7 +168,8 @@ export default function MockTestPage() {
   handleFinishTestRef.current = handleFinishTest;
   
   const executeFinishTest = async (auto = false) => {
-
+    if (isFinishingRef.current) return;
+    isFinishingRef.current = true;
     setIsEvaluating(true);
 
     try {
@@ -209,20 +212,27 @@ export default function MockTestPage() {
             }
           }
         } else if (q.question_type === 'coding' || q.question_type === 'project') {
-          const codeToRun = studentAns || q.starter_code || '';
+          const trimmedAnswer = String(studentAns || '').trim();
+          const trimmedStarter = String(q.starter_code || '').trim();
+          const hasStudentCode = trimmedAnswer.length > 0 && trimmedAnswer !== trimmedStarter;
           const qLang = q.options?.language || 'javascript';
-          if (q.test_cases && q.test_cases.length > 0) {
+
+          if (!hasStudentCode) {
+            if (q.test_cases && q.test_cases.length > 0) {
+              totalCodingTests += q.test_cases.length;
+            }
+            pointsEarned = 0;
+            isCorrect = false;
+          } else if (q.test_cases && q.test_cases.length > 0) {
             totalCodingTests += q.test_cases.length;
-            const evalRun = await runTestCases(codeToRun, q.test_cases, qLang);
+            const evalRun = await runTestCases(trimmedAnswer, q.test_cases, qLang);
             testCaseResults = evalRun;
             codingTestsPassed += evalRun.passedTests;
             const ratio = evalRun.totalTests > 0 ? evalRun.passedTests / evalRun.totalTests : 0;
             pointsEarned = Math.round(qPoints * ratio);
             isCorrect = evalRun.passPercentage === 100;
           } else {
-            const trimmedAnswer = String(studentAns || '').trim();
-            const trimmedStarter = String(q.starter_code || '').trim();
-            if (trimmedAnswer && trimmedAnswer !== trimmedStarter && trimmedAnswer.length >= 15) {
+            if (trimmedAnswer.length >= 15) {
               if (qLang === 'javascript') {
                 const execRes = await executeCode(trimmedAnswer);
                 testCaseResults = execRes;
@@ -288,6 +298,7 @@ export default function MockTestPage() {
       setMockHistory(updatedHistory);
       localStorage.setItem('examguard_mock_history', JSON.stringify(updatedHistory));
     } catch (err) {
+      isFinishingRef.current = false;
       console.error('Error evaluating mock test:', err);
       showAlert('Error scoring mock test: ' + err.message, 'Error', true);
     } finally {
@@ -792,6 +803,7 @@ export default function MockTestPage() {
                 {(currentQ.question_type === 'coding' || currentQ.question_type === 'project') && (
                   <div style={{ marginTop: '8px' }}>
                     <CodeEditor
+                      key={currentQ.id}
                       initialCode={studentAnswers[currentQ.id] !== undefined ? studentAnswers[currentQ.id] : (currentQ.starter_code || '')}
                       starterCode={currentQ.starter_code || ''}
                       testCases={currentQ.test_cases || []}

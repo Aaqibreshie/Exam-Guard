@@ -56,6 +56,7 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
         .eq('id', exam.id);
 
       if (error) throw error;
+      setShowDeleteModal(false);
       if (onDeleted) {
         onDeleted(exam.id);
       } else {
@@ -63,8 +64,9 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
       }
     } catch (err) {
       setErrorMsg(`Failed to remove exam: ${err.message}`);
-      setDeleting(false);
       setShowDeleteModal(false);
+    } finally {
+      setDeleting(false);
     }
   };
 

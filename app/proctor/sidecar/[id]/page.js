@@ -50,7 +50,8 @@ export default function MobileSidecarPage({ params }) {
     let mounted = true;
 
     channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED' && mounted) {
+      if (!mounted) return;
+      if (status === 'SUBSCRIBED') {
         setConnected(true);
         channel.send({
           type: 'broadcast',
@@ -60,6 +61,8 @@ export default function MobileSidecarPage({ params }) {
         setTimeout(() => {
           if (mounted) captureAndBroadcastFrame();
         }, 800);
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        setConnected(false);
       }
     });
 
@@ -110,8 +113,10 @@ export default function MobileSidecarPage({ params }) {
   }, [sessionId, supabase]);
 
   useEffect(() => {
-    startCamera(facingMode);
+    let cancelled = false;
+    startCamera(facingMode, () => cancelled);
     return () => {
+      cancelled = true;
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
         streamRef.current = null;
@@ -119,11 +124,12 @@ export default function MobileSidecarPage({ params }) {
     };
   }, [facingMode]);
 
-  async function startCamera(mode) {
+  async function startCamera(mode, isCancelled = () => false) {
     try {
       setError(null);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -135,14 +141,23 @@ export default function MobileSidecarPage({ params }) {
         audio: false
       });
 
+      if (isCancelled()) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
-        setCameraActive(true);
+        if (!isCancelled()) {
+          setCameraActive(true);
+        }
       }
     } catch (err) {
+      if (isCancelled()) return;
       console.error('Camera access error:', err);
+      setCameraActive(false);
       setError(`Camera error: ${err.message}. Please allow camera permissions in your mobile browser.`);
     }
   }

@@ -6,15 +6,17 @@ import {
   getNormalizedExpected,
   normalizeStdin,
   areOutputsEqual,
+  detectJsEntryFunctionName,
+  detectPythonEntryFunctionName,
   buildPistonExecutionRequest,
   extractPistonRunDetails,
 } from '../lib/code-harness.js';
 import { scoreAnswer, calculateExamScore } from '../lib/scoring.js';
-import { parseJSON, parseCSV, autoDetectAndParse } from '../lib/question-parser.js';
+import { parseJSON, parseCSV, parsePlainText, autoDetectAndParse } from '../lib/question-parser.js';
 import { VisionProctor } from '../lib/vision-proctor.js';
 import { saveAnswerBatch } from '../lib/answer-persistence.js';
 import { saveOtp, verifyStoredOtp } from '../lib/otp-store.js';
-import { isInstructorRole, isAdminRole } from '../lib/server-auth.js';
+import { getUserRole, isInstructorRole, isAdminRole } from '../lib/server-auth.js';
 import {
   sanitizeQuestionForStudent,
   computeAuthoritativeSubmissionGuards,
@@ -699,5 +701,106 @@ describe('evidence-storage & safe auto-purge', () => {
     const missingColRes = await purgeExpiredEvidence({ adminSupabase: mockMissingCol });
     assert.equal(missingColRes.purgedCount, 0);
     assert.equal(missingColRes.schemaMissing, true);
+  });
+});
+
+describe('comprehensive regression fixes', () => {
+  it('detects domain-specific JS and Python function names for code runner & Piston', () => {
+    const jsCode = '// helper comment\nfunction multiplyAboveThreshold(nums, t) {\n  return nums.filter(x => x > t).reduce((a, b) => a * b, 1);\n}';
+    assert.equal(detectJsEntryFunctionName(jsCode), 'multiplyAboveThreshold');
+    const jsPiston = buildPistonExecutionRequest(jsCode, 'javascript', '[1, 5, 2], 2');
+    assert.ok(jsPiston.files[0].content.includes('multiplyAboveThreshold'));
+
+    const pyCode = 'def two_sum(nums, target):\n    return [0, 1]';
+    assert.equal(detectPythonEntryFunctionName(pyCode), 'two_sum');
+    const pyPiston = buildPistonExecutionRequest(pyCode, 'python', '[2, 7], 9');
+    assert.ok(pyPiston.files[0].content.includes('__fn = two_sum'));
+  });
+
+  it('parses numbered plain-text questions, 2-option CSVs, and 0-indexed JSON answers accurately', () => {
+    const plain = parsePlainText(
+      '1. What is React?\nA) UI Library\nB) Database\nAnswer: A\n\n2. Define ACID.'
+    );
+    assert.equal(plain.length, 2);
+    assert.equal(plain[0].question_text, 'What is React?');
+    assert.deepEqual(plain[0].options, ['UI Library', 'Database']);
+    assert.equal(plain[0].correct_answer, 'UI Library');
+    assert.equal(plain[1].question_text, 'Define ACID.');
+
+    const csv = parseCSV(
+      'Question,Option_A,Option_B,Correct_Answer,Points\n"HTTP status 200 means?",OK,Not Found,OK,2'
+    );
+    assert.equal(csv.length, 1);
+    assert.deepEqual(csv[0].options, ['OK', 'Not Found']);
+    assert.equal(csv[0].correct_answer, 'OK');
+    assert.equal(csv[0].points, 2);
+
+    const json = parseJSON(JSON.stringify([
+      { question: 'First option wins', options: ['Zero', 'One'], correct_answer: 0, subject: 'JavaScript' }
+    ]));
+    assert.equal(json.length, 1);
+    assert.equal(json[0].correct_answer, 'Zero');
+    assert.equal(json[0].subject, 'JavaScript');
+  });
+
+  it('shuffles stringified MCQ options and strips nested correct_answer on sanitize', () => {
+    const raw = sanitizeQuestionForStudent({
+      id: 'q-str',
+      question_type: 'mcq',
+      options: JSON.stringify(['Alpha', 'Beta', 'Gamma']),
+      correct_answer: 'Alpha',
+    });
+    assert.deepEqual(raw.options, ['Alpha', 'Beta', 'Gamma']);
+    const shuffled = applyDeterministicExamShuffle([raw], {
+      submissionId: 'sub-xyz-999',
+      shuffleQuestions: false,
+      shuffleOptions: true,
+    });
+    assert.deepEqual(shuffled[0].options.slice().sort(), ['Alpha', 'Beta', 'Gamma']);
+  });
+
+  it('prevents teacher grading from overwriting live student_answer and ignores user_metadata role escalation', async () => {
+    const updatedPayloads = [];
+    const mockDb = {
+      from() {
+        return {
+          select() { return this; },
+          eq() { return Promise.resolve({ data: [{ id: 'ans-1', question_id: 'q-1' }], error: null }); },
+          update(payload) {
+            updatedPayloads.push(payload);
+            return { eq: () => Promise.resolve({ error: null }) };
+          },
+          insert() {
+            return Promise.resolve({ error: null });
+          },
+        };
+      },
+    };
+
+    await saveAnswerBatch(
+      mockDb,
+      'sub-1',
+      [{ submission_id: 'sub-1', question_id: 'q-1', student_answer: 'stale text', is_correct: true, points_earned: 5 }],
+      ['is_correct', 'points_earned']
+    );
+    assert.equal(updatedPayloads.length, 1);
+    assert.equal('student_answer' in updatedPayloads[0], false);
+    assert.deepEqual(updatedPayloads[0], { is_correct: true, points_earned: 5 });
+
+    const failingProfileAdmin = {
+      from() {
+        return {
+          select() { return this; },
+          eq() { return this; },
+          single() { return Promise.resolve({ data: null, error: { message: 'denied' } }); },
+        };
+      },
+    };
+    const resolvedRole = await getUserRole(failingProfileAdmin, {
+      id: 'u-1',
+      user_metadata: { role: 'admin' },
+      app_metadata: {},
+    });
+    assert.equal(resolvedRole, 'student');
   });
 });

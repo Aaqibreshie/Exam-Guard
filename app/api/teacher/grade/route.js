@@ -49,28 +49,51 @@ export async function POST(request) {
       }
     }
 
+    const { data: examQuestions, error: qErr } = await adminSupabase
+      .from('questions')
+      .select('id, points')
+      .eq('exam_id', submissionRow.exam_id);
+
+    if (qErr) throw qErr;
+
+    const questionPointsMap = new Map();
+    for (const qRow of examQuestions || []) {
+      questionPointsMap.set(qRow.id, Math.max(1, parseInt(qRow.points, 10) || 1));
+    }
+
+    // Deduplicate breakdown by question id and enforce authoritative DB question points
+    const dedupedBreakdownMap = new Map();
+    for (const item of breakdown) {
+      if (item?.id && questionPointsMap.has(item.id)) {
+        dedupedBreakdownMap.set(item.id, item);
+      }
+    }
+
     let totalScore = 0;
     let totalPossible = 0;
+    const rows = [];
 
-    const rows = breakdown.map((q) => {
-      const maxPts = Math.max(1, parseInt(q.points, 10) || 1);
-      const rawEarned = Number(q.points_earned);
-      const earned = Math.max(0, Math.min(maxPts, Number.isFinite(rawEarned) ? Math.round(rawEarned) : 0));
+    for (const [qId, maxPts] of questionPointsMap.entries()) {
       totalPossible += maxPts;
+      const gradedItem = dedupedBreakdownMap.get(qId);
+      if (!gradedItem) continue;
+
+      const rawEarned = Number(gradedItem.points_earned);
+      const earned = Math.max(0, Math.min(maxPts, Number.isFinite(rawEarned) ? Math.round(rawEarned) : 0));
       totalScore += earned;
 
-      return {
+      rows.push({
         submission_id,
-        question_id: q.id,
-        student_answer: q.student_answer || '',
-        is_correct: q.is_correct,
+        question_id: qId,
+        student_answer: gradedItem.student_answer || '',
+        is_correct: gradedItem.is_correct ?? null,
         points_earned: earned
-      };
-    });
+      });
+    }
 
     await saveAnswerBatch(adminSupabase, submission_id, rows, ['is_correct', 'points_earned']);
 
-    const percentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 0;
+    const percentage = totalPossible > 0 ? Math.round(((totalScore / totalPossible) * 100) * 100) / 100 : 0;
 
     // Update the submission total score
     const { data: updatedSub, error: subError } = await adminSupabase

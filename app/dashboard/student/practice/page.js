@@ -22,6 +22,10 @@ export default function PracticeArenaPage() {
       try {
         setLoading(true);
         const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          if (active) setLoading(false);
+          return;
+        }
 
         // 1. Fetch Question Bank
         const { data: qbData, error: qbErr } = await supabase

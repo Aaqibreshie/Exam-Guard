@@ -50,6 +50,9 @@ export default function TakeExamPage({ params }) {
   
   const antiCheatRef = useRef(null);
   const submissionRef = useRef(null);
+  const examRef = useRef(exam);
+  const isCompletedRef = useRef(isCompleted);
+  const deadlineMsRef = useRef(null);
   const sidecarChannelRef = useRef(null);
   const answersRef = useRef(answers);
   const lastSavedAnswersRef = useRef({});
@@ -62,6 +65,14 @@ export default function TakeExamPage({ params }) {
   const isSubmittingRef = useRef(false);
   const preflightStreamRef = useRef(null);
   const preflightVideoRef = useRef(null);
+
+  useEffect(() => {
+    examRef.current = exam;
+  }, [exam]);
+
+  useEffect(() => {
+    isCompletedRef.current = isCompleted;
+  }, [isCompleted]);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -104,7 +115,25 @@ export default function TakeExamPage({ params }) {
     });
   };
 
+  const computeClientDeadlineMs = (subData, examData) => {
+    const candidates = [];
+    if (subData?.started_at && examData?.duration_minutes) {
+      const startMs = new Date(subData.started_at).getTime();
+      const durMs = Number(examData.duration_minutes) * 60 * 1000;
+      if (!Number.isNaN(startMs) && Number.isFinite(durMs) && durMs > 0) {
+        candidates.push(startMs + durMs);
+      }
+    }
+    if (examData?.end_time) {
+      const endMs = new Date(examData.end_time).getTime();
+      if (!Number.isNaN(endMs)) candidates.push(endMs);
+    }
+    return candidates.length > 0 ? Math.min(...candidates) : null;
+  };
+
   useEffect(() => {
+    let cancelled = false;
+
     try {
       const savedPass = sessionStorage.getItem(`exam_passcode_${examId}`);
       if (savedPass) setPasscodeInput(savedPass);
@@ -112,6 +141,7 @@ export default function TakeExamPage({ params }) {
 
     const init = async () => {
       const { data: { user } } = await supabase.auth.getUser();
+      if (cancelled) return;
       setUser(user);
       if (!user) return;
 
@@ -125,8 +155,11 @@ export default function TakeExamPage({ params }) {
           .single()
       ]);
 
+      if (cancelled) return;
+
       const examData = examApiRes?.exam || null;
       const subData = subRes.data;
+      examRef.current = examData;
       setExam(examData);
 
       if (examData?.require_phone_sidecar && (!subData || subData.status === 'in_progress')) {
@@ -139,6 +172,7 @@ export default function TakeExamPage({ params }) {
         setWarningCount(subData.warning_count || 0);
 
         if (subData.status === 'submitted' || subData.status === 'expelled') {
+          isCompletedRef.current = true;
           setIsCompleted(true);
           setScoreData({
             percentage: subData.percentage,
@@ -149,7 +183,7 @@ export default function TakeExamPage({ params }) {
 
           try {
             const reviewRes = await fetch(`/api/student/review?submission_id=${subData.id}`);
-            if (reviewRes.ok) {
+            if (!cancelled && reviewRes.ok) {
               const reviewJson = await reviewRes.json();
               if (reviewJson.breakdown) {
                 setReviewData(reviewJson.breakdown);
@@ -160,6 +194,7 @@ export default function TakeExamPage({ params }) {
           }
         } else if (subData.status === 'in_progress') {
           const qRes = await fetch(`/api/questions?exam_id=${examId}`);
+          if (cancelled) return;
           const qJson = qRes.ok ? await qRes.json() : { questions: [] };
           setQuestions(normalizeQuestions(qJson.questions));
           
@@ -168,6 +203,8 @@ export default function TakeExamPage({ params }) {
             .select('question_id, student_answer')
             .eq('submission_id', subData.id);
           
+          if (cancelled) return;
+
           if (existingAnswers && existingAnswers.length > 0) {
             const answersMap = {};
             existingAnswers.forEach(a => {
@@ -178,10 +215,9 @@ export default function TakeExamPage({ params }) {
             lastSavedAnswersRef.current = answersMap;
           }
           
-          const startedAt = new Date(subData.started_at).getTime();
-          const durationMs = examData.duration_minutes * 60 * 1000;
-          const now = Date.now();
-          const remainingSecs = Math.max(0, Math.floor((startedAt + durationMs - now) / 1000));
+          const deadlineMs = computeClientDeadlineMs(subData, examData);
+          deadlineMsRef.current = deadlineMs;
+          const remainingSecs = deadlineMs ? Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000)) : 0;
           
           setTimeLeft(remainingSecs);
           setExamStarted(true);
@@ -193,6 +229,10 @@ export default function TakeExamPage({ params }) {
       }
     };
     init();
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examId]);
 
@@ -217,9 +257,9 @@ export default function TakeExamPage({ params }) {
       .on('broadcast', { event: 'sidecar_disconnected' }, () => {
         sidecarConnectedRef.current = false;
         setSidecarConnected(false);
-        const requireSidecar = examConfig?.require_phone_sidecar || exam?.require_phone_sidecar;
+        const requireSidecar = examConfig?.require_phone_sidecar || examRef.current?.require_phone_sidecar;
         const now = Date.now();
-        if (requireSidecar && submissionRef.current && !isCompleted && (now - lastSidecarViolationRef.current > 20000)) {
+        if (requireSidecar && submissionRef.current && !isCompletedRef.current && (now - lastSidecarViolationRef.current > 20000)) {
           lastSidecarViolationRef.current = now;
           handleVisionViolation('sidecar_disconnected', 'Mobile phone camera sidecar disconnected.');
         }
@@ -271,14 +311,22 @@ export default function TakeExamPage({ params }) {
     }
 
     const timer = setInterval(() => {
-      setTimeLeft(t => {
-        if (t === null) return null;
-        if (t <= 1) {
+      if (deadlineMsRef.current) {
+        const remaining = Math.max(0, Math.floor((deadlineMsRef.current - Date.now()) / 1000));
+        setTimeLeft(remaining);
+        if (remaining <= 0) {
           clearInterval(timer);
-          return 0;
         }
-        return t - 1;
-      });
+      } else {
+        setTimeLeft(t => {
+          if (t === null) return null;
+          if (t <= 1) {
+            clearInterval(timer);
+            return 0;
+          }
+          return t - 1;
+        });
+      }
     }, 1000);
 
     return () => clearInterval(timer);
@@ -379,6 +427,9 @@ export default function TakeExamPage({ params }) {
   useEffect(() => {
     return () => {
       stopPreflightStream();
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+      }
       if (antiCheatRef.current) {
         antiCheatRef.current.stop();
       }
@@ -475,7 +526,7 @@ export default function TakeExamPage({ params }) {
   };
 
   const handleVisionViolation = async (type, details, evidenceDataUrl = null) => {
-    if (!submissionRef.current || isCompleted) return;
+    if (!submissionRef.current || isCompletedRef.current) return;
     const subId = submissionRef.current.id;
 
     let evidencePayload = null;
@@ -519,9 +570,10 @@ export default function TakeExamPage({ params }) {
     setShowWarning(true);
     setWarningMessage(`AI Proctor Flag: ${details}`);
 
-    const effectiveMaxWarnings = exam?.max_warnings ?? 3;
+    const activeExam = examRef.current;
+    const effectiveMaxWarnings = activeExam?.max_warnings ?? 3;
     const exceededLimit = effectiveMaxWarnings === 0 ? newCount > 0 : newCount >= effectiveMaxWarnings;
-    if (exam && exceededLimit) {
+    if (activeExam && exceededLimit) {
       await submitExamData(true, true);
     }
   };
@@ -574,9 +626,9 @@ export default function TakeExamPage({ params }) {
       const qJson = qRes.ok ? await qRes.json() : { questions: [] };
       setQuestions(normalizeQuestions(qJson.questions));
 
-      const startedAt = new Date(subData.started_at || Date.now()).getTime();
-      const durationMs = exam.duration_minutes * 60 * 1000;
-      const remainingSecs = Math.max(0, Math.floor((startedAt + durationMs - Date.now()) / 1000));
+      const deadlineMs = computeClientDeadlineMs(subData, exam);
+      deadlineMsRef.current = deadlineMs;
+      const remainingSecs = deadlineMs ? Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000)) : 0;
       setTimeLeft(remainingSecs);
       setExamStarted(true);
 
@@ -593,11 +645,12 @@ export default function TakeExamPage({ params }) {
   };
 
   const triggerDebouncedAutoSave = (updatedAnswers) => {
-    if (!submissionRef.current?.id || isCompleted) return;
+    if (!submissionRef.current?.id || isCompletedRef.current) return;
     if (autoSaveTimeoutRef.current) {
       clearTimeout(autoSaveTimeoutRef.current);
     }
     autoSaveTimeoutRef.current = setTimeout(async () => {
+      if (!submissionRef.current?.id || isCompletedRef.current) return;
       try {
         const res = await fetch('/api/student/auto-save', {
           method: 'POST',
@@ -629,14 +682,20 @@ export default function TakeExamPage({ params }) {
   };
 
   const submitExamData = async (auto = false, expelled = false) => {
-    if (isSubmittingRef.current || isSubmitting || isCompleted) return;
+    if (isSubmittingRef.current || isSubmitting || isCompletedRef.current) return;
     isSubmittingRef.current = true;
     setIsSubmitting(true);
-    
+
+    if (autoSaveTimeoutRef.current) {
+      clearTimeout(autoSaveTimeoutRef.current);
+      autoSaveTimeoutRef.current = null;
+    }
+
     if (antiCheatRef.current) {
       antiCheatRef.current.stop();
     }
 
+    let submitSucceeded = false;
     try {
       const currentAnswers = answersRef.current || answers || {};
       const subId = submissionRef.current?.id || submission?.id;
@@ -660,6 +719,14 @@ export default function TakeExamPage({ params }) {
       
       const responseData = await response.json();
       if (!response.ok) throw new Error(responseData.error || 'Failed to submit exam');
+
+      submitSucceeded = true;
+      isCompletedRef.current = true;
+      submissionRef.current = null;
+      if (sidecarChannelRef.current) {
+        supabase.removeChannel(sidecarChannelRef.current);
+        sidecarChannelRef.current = null;
+      }
 
       setScoreData({
         percentage: responseData.submission.percentage,
@@ -686,7 +753,9 @@ export default function TakeExamPage({ params }) {
       console.error('Submission failed:', err);
       showAlert(err.message || 'Failed to submit exam. Please verify your connection and try again.', 'Submission Failed', true);
     } finally {
-      isSubmittingRef.current = false;
+      if (!submitSucceeded) {
+        isSubmittingRef.current = false;
+      }
       setIsSubmitting(false);
     }
   };
@@ -904,6 +973,10 @@ export default function TakeExamPage({ params }) {
                         {isCorrect ? (
                           <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0', fontWeight: 700 }}>
                             ✅ Correct (+{q.points_earned || q.points} pts)
+                          </span>
+                        ) : q.is_correct === null && hasAnswered ? (
+                          <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 700 }}>
+                            ⏳ Pending Manual Grade
                           </span>
                         ) : hasAnswered ? (
                           <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fff1f2', color: '#e11d48', border: '1px solid #fecdd3', fontWeight: 700 }}>
@@ -1500,6 +1573,7 @@ export default function TakeExamPage({ params }) {
               {(currentQ.question_type === 'project' || currentQ.question_type === 'coding') && (
                 <div style={{ marginTop: '8px' }}>
                   <CodeEditor
+                    key={currentQ.id}
                     initialCode={answers[currentQ.id] !== undefined ? answers[currentQ.id] : (currentQ.starter_code || '')}
                     starterCode={currentQ.starter_code || ''}
                     testCases={currentQ.test_cases || []}

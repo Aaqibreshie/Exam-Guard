@@ -150,20 +150,21 @@ export default function ExamResultsPage({ params }) {
     if (missingLogs.length === 0) return;
 
     let cancelled = false;
-    missingLogs.forEach((log) => fetchedEvidenceLogIdsRef.current.add(log.id));
 
     (async () => {
       try {
         const res = await fetch(`/api/cheat-log?submission_id=${encodeURIComponent(expandedSubId)}`);
         if (!res.ok || cancelled) return;
         const data = await res.json();
+        if (cancelled) return;
+        missingLogs.forEach((log) => fetchedEvidenceLogIdsRef.current.add(log.id));
         const urlUpdates = {};
         for (const item of data.logs || []) {
           if (item?.id && item.evidence_signed_url) {
             urlUpdates[item.id] = item.evidence_signed_url;
           }
         }
-        if (!cancelled && Object.keys(urlUpdates).length > 0) {
+        if (Object.keys(urlUpdates).length > 0) {
           setEvidenceUrlsByLogId((prev) => ({ ...prev, ...urlUpdates }));
         }
       } catch (err) {

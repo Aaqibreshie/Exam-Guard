@@ -109,6 +109,15 @@ export async function POST(request) {
       if (qInsErr) {
         const legacyRows = sourceQuestions.map((q, idx) => {
           const isCode = q.question_type === 'coding' || q.question_type === 'project';
+          let parsedOpts = q.options;
+          if (typeof parsedOpts === 'string') {
+            try {
+              parsedOpts = JSON.parse(parsedOpts);
+            } catch {
+              parsedOpts = q.options;
+            }
+          }
+          const optObj = parsedOpts && typeof parsedOpts === 'object' && !Array.isArray(parsedOpts) ? parsedOpts : null;
           return {
             exam_id: clonedExam.id,
             question_text: q.question_text,
@@ -116,9 +125,9 @@ export async function POST(request) {
             options: isCode
               ? {
                   is_coding: true,
-                  language: q.options?.language || 'javascript',
-                  starter_code: q.starter_code || q.options?.starter_code || '',
-                  test_cases: Array.isArray(q.test_cases) ? q.test_cases : (q.options?.test_cases || []),
+                  language: optObj?.language || 'javascript',
+                  starter_code: q.starter_code || optObj?.starter_code || '',
+                  test_cases: Array.isArray(q.test_cases) ? q.test_cases : (optObj?.test_cases || []),
                 }
               : (q.options ?? null),
             correct_answer: isCode ? null : (q.correct_answer ?? null),

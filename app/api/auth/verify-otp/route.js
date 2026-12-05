@@ -46,14 +46,23 @@ export async function POST(request) {
 
     const userData = storeResult.data || {};
     const meta = supabaseUser?.user_metadata || {};
-    const requestedRole = String(userData.role || meta.role || 'student').trim().toLowerCase();
-    const allowTeacherRole = requestedRole === 'teacher' && (!process.env.TEACHER_INVITE_CODE || userData.role === 'teacher');
-    const role = allowTeacherRole ? 'teacher' : 'student';
+    const allowTeacherViaSupabaseMeta =
+      supabaseVerified && !process.env.TEACHER_INVITE_CODE && String(meta.role || '').toLowerCase() === 'teacher';
+    const allowTeacherFromOtpStore =
+      storeResult.valid && String(userData.role || '').toLowerCase() === 'teacher';
+    const role = (allowTeacherFromOtpStore || allowTeacherViaSupabaseMeta) ? 'teacher' : 'student';
     const fullName = userData.fullName || meta.full_name || 'User';
     const subject = userData.subject ?? meta.subject ?? null;
     const batch = userData.batch || meta.batch || 'Batch 1 (Morning)';
 
-    // 2. Sign in or initialize session in Supabase
+    if (!supabaseUser && !password) {
+      return NextResponse.json(
+        { error: 'Password is required to complete email verification.' },
+        { status: 400 }
+      );
+    }
+
+    // 2. Sign in or initialize session in Supabase (never adopt an unrelated cookie session)
     let authUser = supabaseUser;
     if (!authUser && password) {
       const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
@@ -66,9 +75,14 @@ export async function POST(request) {
         signInErr?.message?.toLowerCase().includes('email not confirmed') &&
         process.env.SUPABASE_SERVICE_ROLE_KEY
       ) {
-        // Confirm email via admin API since our HMAC OTP verified email ownership
-        const { data: listData } = await adminSupabase.auth.admin.listUsers({ page: 1, perPage: 100 });
-        const matchingUser = listData?.users?.find(u => u.email?.toLowerCase() === cleanEmail);
+        // Confirm email via paginated admin lookup since our HMAC OTP verified email ownership
+        let matchingUser = null;
+        for (let page = 1; page <= 20; page++) {
+          const { data: listData } = await adminSupabase.auth.admin.listUsers({ page, perPage: 200 });
+          const users = listData?.users || [];
+          matchingUser = users.find((u) => u.email?.toLowerCase() === cleanEmail) || null;
+          if (matchingUser || users.length < 200) break;
+        }
         if (matchingUser) {
           await adminSupabase.auth.admin.updateUserById(matchingUser.id, { email_confirm: true });
           const { data: retryData } = await supabase.auth.signInWithPassword({
@@ -80,13 +94,8 @@ export async function POST(request) {
       }
     }
 
-    if (!authUser) {
-      const { data: { user } } = await supabase.auth.getUser();
-      authUser = user;
-    }
-
-    // 3. Upsert profile into public.profiles table via admin client
-    if (authUser?.id) {
+    // 3. Upsert profile into public.profiles table via admin client only for verified email user
+    if (authUser?.id && String(authUser.email || '').trim().toLowerCase() === cleanEmail) {
       await adminSupabase.from('profiles').upsert({
         id: authUser.id,
         full_name: fullName,

@@ -132,16 +132,36 @@ export async function POST(request) {
       await maybeAutoPurgeExpiredEvidence(adminSupabase);
     }
 
-    const shouldIncrement =
-      typeof increment_warning === 'boolean' ? increment_warning : SEVERE_EVENTS.has(event_type);
+    const shouldIncrement = SEVERE_EVENTS.has(event_type) ? true : Boolean(increment_warning);
 
     let newWarningCount = submission.warning_count || 0;
     if (shouldIncrement) {
-      newWarningCount += 1;
-      await adminSupabase
-        .from('submissions')
-        .update({ warning_count: newWarningCount })
-        .eq('id', submission_id);
+      let currentCount = newWarningCount;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const nextVal = currentCount + 1;
+        const { data: casUpdated, error: casErr } = await adminSupabase
+          .from('submissions')
+          .update({ warning_count: nextVal })
+          .eq('id', submission_id)
+          .eq('warning_count', currentCount)
+          .select('warning_count')
+          .maybeSingle();
+
+        if (!casErr && casUpdated) {
+          newWarningCount = casUpdated.warning_count;
+          break;
+        }
+
+        const { data: latestSub } = await adminSupabase
+          .from('submissions')
+          .select('warning_count')
+          .eq('id', submission_id)
+          .single();
+
+        if (!latestSub) break;
+        currentCount = latestSub.warning_count || 0;
+        newWarningCount = currentCount;
+      }
     }
 
     return NextResponse.json({ success: true, warning_count: newWarningCount });
