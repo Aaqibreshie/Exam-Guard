@@ -57,6 +57,7 @@ export default function TakeExamPage({ params }) {
   const lastSidecarViolationRef = useRef(0);
   const sidecarConnectedRef = useRef(false);
   const warningCountRef = useRef(0);
+  const isSubmittingRef = useRef(false);
   const preflightStreamRef = useRef(null);
   const preflightVideoRef = useRef(null);
 
@@ -257,18 +258,30 @@ export default function TakeExamPage({ params }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examStarted, isCompleted, exam?.require_phone_sidecar]);
 
+  const hasTimerValue = timeLeft !== null;
+  const isTimeUp = timeLeft !== null && timeLeft <= 0;
+
   useEffect(() => {
-    let timer;
-    if (examStarted && !isCompleted && timeLeft !== null) {
-      if (timeLeft <= 0) {
-        submitExamData(true, false);
-      } else {
-        timer = setInterval(() => setTimeLeft(t => t - 1), 1000);
-      }
+    if (!examStarted || isCompleted || !hasTimerValue) return;
+    if (isTimeUp) {
+      submitExamData(true, false);
+      return;
     }
+
+    const timer = setInterval(() => {
+      setTimeLeft(t => {
+        if (t === null) return null;
+        if (t <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [examStarted, isCompleted, timeLeft]);
+  }, [examStarted, isCompleted, hasTimerValue, isTimeUp]);
 
   const stopPreflightStream = () => {
     if (preflightStreamRef.current) {
@@ -414,11 +427,12 @@ export default function TakeExamPage({ params }) {
   }, [examStarted, isCompleted]);
 
   const initAntiCheat = (subId, maxWarnings, initialWarnings = 0) => {
+    warningCountRef.current = initialWarnings;
     antiCheatRef.current = new AntiCheatMonitor({
       maxWarnings,
       onViolation: async (type, details) => {
         try {
-          await fetch('/api/cheat-log', {
+          const res = await fetch('/api/cheat-log', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -427,16 +441,31 @@ export default function TakeExamPage({ params }) {
               details
             })
           });
+          if (res.ok) {
+            const data = await res.json();
+            if (typeof data.warning_count === 'number') {
+              const synced = Math.max(warningCountRef.current, data.warning_count);
+              warningCountRef.current = synced;
+              if (antiCheatRef.current) {
+                antiCheatRef.current.warningCount = synced;
+              }
+              setWarningCount(synced);
+            }
+          }
         } catch (err) {
           console.error('Failed to record cheat log:', err);
         }
       },
       onWarning: async (type, count) => {
+        const synced = Math.max(warningCountRef.current, count);
+        warningCountRef.current = synced;
         setShowWarning(true);
         setWarningMessage(`${type.replace(/_/g, ' ')} detected. This activity is recorded by AI Proctor.`);
-        setWarningCount(count);
+        setWarningCount(synced);
       },
       onExpel: async () => {
+        const synced = Math.max(warningCountRef.current, antiCheatRef.current?.warningCount || 0);
+        warningCountRef.current = synced;
         await submitExamData(true, true);
       }
     });
@@ -462,7 +491,7 @@ export default function TakeExamPage({ params }) {
       if (res.ok) {
         const data = await res.json();
         if (typeof data.warning_count === 'number') {
-          newCount = data.warning_count;
+          newCount = Math.max(newCount, data.warning_count);
         }
       }
     } catch (err) {
@@ -470,6 +499,9 @@ export default function TakeExamPage({ params }) {
     }
 
     warningCountRef.current = newCount;
+    if (antiCheatRef.current) {
+      antiCheatRef.current.warningCount = Math.max(antiCheatRef.current.warningCount || 0, newCount);
+    }
     setWarningCount(newCount);
     setShowWarning(true);
     setWarningMessage(`AI Proctor Flag: ${details}`);
@@ -584,7 +616,8 @@ export default function TakeExamPage({ params }) {
   };
 
   const submitExamData = async (auto = false, expelled = false) => {
-    if (isSubmitting || isCompleted) return;
+    if (isSubmittingRef.current || isSubmitting || isCompleted) return;
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     
     if (antiCheatRef.current) {
@@ -640,6 +673,7 @@ export default function TakeExamPage({ params }) {
       console.error('Submission failed:', err);
       showAlert(err.message || 'Failed to submit exam. Please verify your connection and try again.', 'Submission Failed', true);
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
