@@ -59,6 +59,33 @@ describe('code-harness', () => {
     const javaReq = buildPistonExecutionRequest('public class Main {}', 'java', '10\\n20');
     assert.equal(javaReq.stdin, '10\n20');
     assert.equal(javaReq.files[0].name, 'Main.java');
+
+    const jsMultiArgReq = buildPistonExecutionRequest(
+      'function solution(nums, target) { return [nums.length, target]; }',
+      'javascript',
+      '[2, 7, 11, 15], 9'
+    );
+    const logs = [];
+    new Function('console', jsMultiArgReq.files[0].content)({ log: (v) => logs.push(v) });
+    assert.equal(logs[0], '[4,9]');
+
+    const jsCommaScalarReq = buildPistonExecutionRequest(
+      'function solution(a, b) { return a + b; }',
+      'javascript',
+      '2, 3'
+    );
+    const scalarLogs = [];
+    new Function('console', jsCommaScalarReq.files[0].content)({ log: (v) => scalarLogs.push(v) });
+    assert.equal(scalarLogs[0], '5');
+
+    const jsRawStrReq = buildPistonExecutionRequest(
+      'function solution(s) { return s.toUpperCase(); }',
+      'javascript',
+      'hello world'
+    );
+    const rawLogs = [];
+    new Function('console', jsRawStrReq.files[0].content)({ log: (v) => rawLogs.push(v) });
+    assert.equal(rawLogs[0], 'HELLO WORLD');
   });
 
   it('extracts runtime telemetry and compile/runtime failures', () => {

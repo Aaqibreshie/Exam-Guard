@@ -54,7 +54,8 @@ export async function POST(request) {
 
     const rows = breakdown.map((q) => {
       const maxPts = Math.max(1, parseInt(q.points, 10) || 1);
-      const earned = Math.max(0, Math.min(maxPts, Number(q.points_earned) || 0));
+      const rawEarned = Number(q.points_earned);
+      const earned = Math.max(0, Math.min(maxPts, Number.isFinite(rawEarned) ? Math.round(rawEarned) : 0));
       totalPossible += maxPts;
       totalScore += earned;
 

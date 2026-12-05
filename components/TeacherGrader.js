@@ -57,7 +57,10 @@ export default function TeacherGrader({ submissionId, examId, onGradeUpdated }) 
   const handlePointChange = (qId, newPoints) => {
     setBreakdown(prev => prev.map(q => {
       if (q.id === qId) {
-        return { ...q, points_earned: Number(newPoints) };
+        const maxPts = Math.max(1, parseInt(q.points, 10) || 1);
+        const parsed = parseInt(newPoints, 10);
+        const clamped = Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(maxPts, parsed));
+        return { ...q, points_earned: clamped };
       }
       return q;
     }));
@@ -188,6 +191,7 @@ export default function TeacherGrader({ submissionId, examId, onGradeUpdated }) 
                     <input 
                       type="number" 
                       min="0"
+                      step="1"
                       max={q.points || 1}
                       value={q.points_earned !== undefined ? q.points_earned : 0}
                       onChange={(e) => handlePointChange(q.id, e.target.value)}

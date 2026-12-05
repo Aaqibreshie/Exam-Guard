@@ -100,7 +100,20 @@ export async function POST(request) {
     }
 
     const body = await request.json();
-    const { title, description, subject, duration_minutes, start_time, end_time, passcode, max_warnings } = body;
+    const {
+      title,
+      description,
+      subject,
+      duration_minutes,
+      start_time,
+      end_time,
+      passcode,
+      max_warnings,
+      access_type,
+      allowed_batch,
+      require_phone_sidecar,
+      require_webcam
+    } = body;
 
     const { data: exam, error } = await adminSupabase
       .from('exams')
@@ -108,11 +121,15 @@ export async function POST(request) {
         title,
         description,
         subject,
-        duration_minutes,
-        start_time,
-        end_time,
-        passcode,
-        max_warnings,
+        duration_minutes: Math.max(1, parseInt(duration_minutes, 10) || 60),
+        start_time: start_time || null,
+        end_time: end_time || null,
+        passcode: passcode || null,
+        max_warnings: Number.isNaN(parseInt(max_warnings, 10)) ? 3 : Math.max(0, parseInt(max_warnings, 10)),
+        access_type: access_type || 'all',
+        allowed_batch: allowed_batch || null,
+        require_phone_sidecar: Boolean(require_phone_sidecar),
+        require_webcam: require_webcam !== false,
         created_by: user.id
       })
       .select()
@@ -154,9 +171,35 @@ export async function PATCH(request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    const allowedFields = [
+      'title',
+      'description',
+      'subject',
+      'duration_minutes',
+      'start_time',
+      'end_time',
+      'passcode',
+      'max_warnings',
+      'is_published',
+      'access_type',
+      'allowed_batch',
+      'require_phone_sidecar',
+      'require_webcam',
+    ];
+    const safeUpdates = {};
+    for (const key of allowedFields) {
+      if (updates[key] !== undefined) {
+        safeUpdates[key] = updates[key];
+      }
+    }
+
+    if (Object.keys(safeUpdates).length === 0) {
+      return NextResponse.json({ error: 'No valid update fields provided' }, { status: 400 });
+    }
+
     const { data: exam, error } = await adminSupabase
       .from('exams')
-      .update(updates)
+      .update(safeUpdates)
       .eq('id', id)
       .select()
       .single();

@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 
 export default function MobileSidecarPage({ params }) {
   const { id: sessionId } = use(params);
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
 
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -64,7 +64,6 @@ export default function MobileSidecarPage({ params }) {
     });
 
     channelRef.current = channel;
-    startCamera(facingMode);
 
     // Heartbeat every 3s for student watchdog
     const heartbeatInterval = setInterval(() => {
@@ -98,9 +97,6 @@ export default function MobileSidecarPage({ params }) {
       clearInterval(heartbeatInterval);
       clearInterval(frameInterval);
       window.removeEventListener('pagehide', handlePageHide);
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(t => t.stop());
-      }
       if (channelRef.current) {
         channelRef.current.send({
           type: 'broadcast',
@@ -108,10 +104,20 @@ export default function MobileSidecarPage({ params }) {
           payload: { timestamp: Date.now() }
         });
         supabase.removeChannel(channelRef.current);
+        channelRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, facingMode]);
+  }, [sessionId, supabase]);
+
+  useEffect(() => {
+    startCamera(facingMode);
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, [facingMode]);
 
   async function startCamera(mode) {
     try {
