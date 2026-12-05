@@ -472,12 +472,18 @@ button, input, select, textarea {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
   background: #ecfdf5;
   color: #047857;
   border: 1px solid #a7f3d0;
 }
 
 .badge-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  line-height: 1.2;
   font-size: 0.75rem;
   font-weight: 700;
   padding: 4px 10px;

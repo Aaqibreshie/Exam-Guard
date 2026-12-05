@@ -87,8 +87,8 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
     <Link href={href} style={{ textDecoration: 'none', color: 'inherit', display: 'block', height: '100%' }}>
       <div className="glass-card" style={{ height: '100%', position: 'relative' }}>
         <div className="exam-card-inner" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-          <div className="exam-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'nowrap', minWidth: 0 }}>
+          <div className="exam-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
               <span className="badge-subject" style={{
                 background: subjectStyle.bg,
                 color: subjectStyle.color,

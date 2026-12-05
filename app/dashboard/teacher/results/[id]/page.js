@@ -380,7 +380,7 @@ export default function ExamResultsPage({ params }) {
   });
 
   return (
-    <div className="dashboard-container" style={{ maxWidth: '1140px' }}>
+    <div className="dashboard-container" style={{ maxWidth: '1240px' }}>
       <div className="no-print" style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <Link href={`/dashboard/teacher/exam/${id}`} className="btn btn-ghost" style={{
           display: 'inline-flex', alignItems: 'center', gap: '8px',
@@ -420,27 +420,30 @@ export default function ExamResultsPage({ params }) {
             onClick={handleExportCsv}
             disabled={filteredSubmissions.length === 0}
             className="btn btn-primary btn-sm"
-            style={{ fontSize: '0.8rem' }}
+            style={{ fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
           >
-            📥 Export CSV ({filteredSubmissions.length})
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+            Export CSV ({filteredSubmissions.length})
           </button>
 
           <button
             type="button"
             onClick={handlePrintGradebook}
             className="btn btn-ghost btn-sm"
-            style={{ border: '1px solid #e2e8f0', background: '#ffffff', fontSize: '0.8rem' }}
+            style={{ border: '1px solid #e2e8f0', background: '#ffffff', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
           >
-            🖨️ Print
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+            Print
           </button>
 
           <button
             type="button"
             onClick={fetchResults}
             className="btn btn-ghost btn-sm"
-            style={{ border: '1px solid #e2e8f0', background: '#ffffff' }}
+            style={{ border: '1px solid #e2e8f0', background: '#ffffff', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
           >
-            ↻ Sync
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
+            Sync
           </button>
         </div>
       </div>
@@ -554,13 +557,13 @@ export default function ExamResultsPage({ params }) {
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #eaecf0' }}>
-              <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Candidate</th>
-              <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Score</th>
-              <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Grade</th>
-              <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Status</th>
-              <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Integrity Score</th>
-              <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Proctor Flags</th>
-              <th className="no-print" style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Actions</th>
+              <th style={{ padding: '12px', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', fontWeight: 700 }}>Candidate</th>
+              <th style={{ padding: '12px', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap' }}>Score</th>
+              <th style={{ padding: '12px', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap' }}>Grade</th>
+              <th style={{ padding: '12px', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap' }}>Status</th>
+              <th style={{ padding: '12px', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap' }}>Integrity</th>
+              <th style={{ padding: '12px', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap' }}>Proctor Flags</th>
+              <th className="no-print" style={{ padding: '12px', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -591,7 +594,7 @@ export default function ExamResultsPage({ params }) {
                         transition: 'background 0.15s'
                       }}
                     >
-                      <td style={{ padding: '16px' }}>
+                      <td style={{ padding: '14px 12px' }}>
                         <div style={{ fontWeight: 700, color: '#0f172a' }}>
                           {sub.student?.full_name || 'Candidate'}
                         </div>
@@ -600,19 +603,19 @@ export default function ExamResultsPage({ params }) {
                         </div>
                       </td>
 
-                      <td style={{ padding: '16px', color: '#475569', fontWeight: 600 }}>
+                      <td style={{ padding: '14px 12px', color: '#475569', fontWeight: 600, whiteSpace: 'nowrap' }}>
                         {isInProgress ? 'In Progress' : `${sub.score} / ${sub.total_possible}`}
                       </td>
 
-                      <td style={{ padding: '16px' }}>
+                      <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
                         {isInProgress ? (
                           <span style={{ fontSize: '0.8rem', color: '#64748b', fontStyle: 'italic' }}>Pending</span>
                         ) : (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <strong style={{ color: isExpelled ? '#e11d48' : (isPassed ? '#059669' : '#d97706') }}>
+                            <strong style={{ color: isExpelled ? '#e11d48' : (isPassed ? '#059669' : '#d97706'), minWidth: '42px' }}>
                               {sub.percentage}%
                             </strong>
-                            <div style={{ width: '50px', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '9999px', overflow: 'hidden' }}>
+                            <div style={{ width: '50px', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '9999px', overflow: 'hidden', flexShrink: 0 }}>
                               <div style={{
                                 width: `${Math.min(100, sub.percentage || 0)}%`,
                                 height: '100%',
@@ -623,31 +626,39 @@ export default function ExamResultsPage({ params }) {
                         )}
                       </td>
 
-                      <td style={{ padding: '16px' }}>
-                        <span className={`badge-status ${isExpelled ? 'badge-draft' : 'badge-published'}`} style={{
-                          background: isExpelled ? '#fff1f2' : isInProgress ? '#eff6ff' : '#ecfdf5',
-                          color: isExpelled ? '#e11d48' : isInProgress ? '#2563eb' : '#059669',
-                          borderColor: isExpelled ? '#fecdd3' : isInProgress ? '#bfdbfe' : '#a7f3d0'
-                        }}>
-                          {isExpelled ? '✗ Expelled' : isInProgress ? '● Live Now' : '✓ Verified'}
+                      <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
+                        <span
+                          className={`badge-status ${isExpelled ? 'badge-draft' : 'badge-published'}`}
+                          style={{
+                            background: isExpelled ? '#fff1f2' : isInProgress ? '#eff6ff' : logs.length > 0 ? '#fffbeb' : '#ecfdf5',
+                            color: isExpelled ? '#e11d48' : isInProgress ? '#2563eb' : logs.length > 0 ? '#b45309' : '#059669',
+                            borderColor: isExpelled ? '#fecdd3' : isInProgress ? '#bfdbfe' : logs.length > 0 ? '#fde68a' : '#a7f3d0',
+                          }}
+                        >
+                          {isExpelled ? '✗ Expelled' : isInProgress ? '● Live Now' : logs.length > 0 ? '⚠️ Submitted' : '✓ Submitted'}
                         </span>
                       </td>
 
-                      <td style={{ padding: '16px' }}>
+                      <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
                         <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
                           padding: '4px 10px',
                           borderRadius: '12px',
                           fontSize: '0.8rem',
                           fontWeight: 700,
+                          whiteSpace: 'nowrap',
                           background: integrityScore >= 80 ? '#ecfdf5' : integrityScore >= 50 ? '#fffbeb' : '#fff1f2',
                           color: integrityScore >= 80 ? '#059669' : integrityScore >= 50 ? '#d97706' : '#e11d48',
                           border: `1px solid ${integrityScore >= 80 ? '#a7f3d0' : integrityScore >= 50 ? '#fde68a' : '#fecdd3'}`
                         }}>
-                          🛡️ {integrityScore}%
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+                          {integrityScore}%
                         </span>
                       </td>
 
-                      <td style={{ padding: '16px' }}>
+                      <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
                         <span style={{
                           fontWeight: 600,
                           fontSize: '0.85rem',
@@ -657,12 +668,12 @@ export default function ExamResultsPage({ params }) {
                         </span>
                       </td>
 
-                      <td className="no-print" style={{ padding: '16px' }}>
+                      <td className="no-print" style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                           <button
                             type="button"
                             className="btn btn-ghost"
-                            style={{ fontSize: '0.8rem', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', background: isExpanded ? '#f1f5f9' : '#ffffff', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}
+                            style={{ fontSize: '0.78rem', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', background: isExpanded ? '#f1f5f9' : '#ffffff', color: '#475569', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, whiteSpace: 'nowrap' }}
                           >
                             {isExpanded ? 'Hide ▲' : 'Inspect ▼'}
                           </button>
@@ -670,13 +681,14 @@ export default function ExamResultsPage({ params }) {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              openAttemptModal(sub, 'reopen');
+                              openAttemptModal(sub, isInProgress ? 'reset' : 'reopen');
                             }}
                             className="btn btn-ghost"
-                            style={{ fontSize: '0.78rem', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 600, whiteSpace: 'nowrap' }}
+                            style={{ fontSize: '0.78rem', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600, whiteSpace: 'nowrap' }}
                             title="Grant extra time or reset this candidate's attempt"
                           >
-                            🔄 Reopen / Reset
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
+                            Reopen / Reset
                           </button>
                         </div>
                       </td>
