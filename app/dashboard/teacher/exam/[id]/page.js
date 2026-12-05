@@ -50,6 +50,20 @@ export default function TeacherExamDetailPage({ params }) {
   const [loading, setLoading] = useState(true);
   const [addLoading, setAddLoading] = useState(false);
   const [savingCandidates, setSavingCandidates] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [settingsForm, setSettingsForm] = useState({
+    title: '',
+    description: '',
+    subject: '',
+    duration_minutes: 60,
+    start_time: '',
+    end_time: '',
+    passcode: '',
+    max_warnings: 3,
+    require_webcam: true,
+    require_phone_sidecar: false,
+  });
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [questionToDelete, setQuestionToDelete] = useState(null);
@@ -60,6 +74,20 @@ export default function TeacherExamDetailPage({ params }) {
     setNotification({ message: msg, type });
     setTimeout(() => setNotification({ message: '', type: 'success' }), 4500);
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const fmt = new URLSearchParams(window.location.search).get('format');
+    if (fmt === 'coding') {
+      setCreationMode('single');
+      setQType('coding');
+    } else if (fmt === 'mcq') {
+      setCreationMode('single');
+      setQType('mcq');
+    } else if (fmt === 'hybrid') {
+      setCreationMode('bulk');
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -147,6 +175,68 @@ export default function TeacherExamDetailPage({ params }) {
       setParsedPreview([]);
     }
   }, [bulkInput]);
+
+  const toLocalDateTimeInput = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openSettingsModal = () => {
+    if (!exam) return;
+    setSettingsForm({
+      title: exam.title || '',
+      description: exam.description || '',
+      subject: exam.subject || 'General',
+      duration_minutes: exam.duration_minutes || 60,
+      start_time: toLocalDateTimeInput(exam.start_time),
+      end_time: toLocalDateTimeInput(exam.end_time),
+      passcode: exam.passcode || '',
+      max_warnings: exam.max_warnings ?? 3,
+      require_webcam: exam.require_webcam !== false,
+      require_phone_sidecar: Boolean(exam.require_phone_sidecar),
+    });
+    setShowSettingsModal(true);
+  };
+
+  const handleSaveExamSettings = async (e) => {
+    e.preventDefault();
+    if (!exam) return;
+    setSavingSettings(true);
+    try {
+      const payload = {
+        title: settingsForm.title.trim(),
+        description: settingsForm.description.trim(),
+        subject: settingsForm.subject.trim() || 'General',
+        duration_minutes: parseInt(settingsForm.duration_minutes, 10) || 60,
+        start_time: settingsForm.start_time ? new Date(settingsForm.start_time).toISOString() : null,
+        end_time: settingsForm.end_time ? new Date(settingsForm.end_time).toISOString() : null,
+        passcode: settingsForm.passcode.trim() || null,
+        max_warnings: Math.max(0, parseInt(settingsForm.max_warnings, 10) || 0),
+        require_webcam: Boolean(settingsForm.require_webcam),
+        require_phone_sidecar: Boolean(settingsForm.require_phone_sidecar),
+      };
+
+      const { data: updatedExam, error: updErr } = await supabase
+        .from('exams')
+        .update(payload)
+        .eq('id', exam.id)
+        .select()
+        .single();
+
+      if (updErr) throw updErr;
+      setExam(updatedExam);
+      setRequirePhoneSidecar(Boolean(updatedExam.require_phone_sidecar));
+      setShowSettingsModal(false);
+      showNotification('Exam settings updated successfully!');
+    } catch (err) {
+      showNotification(err.message, 'error');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const handleTogglePublish = async () => {
     try {
@@ -879,12 +969,22 @@ Points: 2`);
             <div className="exam-meta" style={{ borderTop: 'none', paddingTop: 0 }}>
               <div className="exam-meta-item"><span>⏱️</span> <strong>{exam.duration_minutes}m</strong> duration</div>
               <div className="exam-meta-item"><span>🎯</span> <strong>{exam.total_marks}</strong> total marks</div>
-              <div className="exam-meta-item"><span>🛡️</span> <strong>Max {exam.max_warnings || 3}</strong> warnings</div>
+              <div className="exam-meta-item"><span>🛡️</span> <strong>Max {exam.max_warnings ?? 3}</strong> warnings</div>
               <div className="exam-meta-item"><span>📝</span> <strong>{questions.length}</strong> questions</div>
+              <div className="exam-meta-item"><span>📷</span> <strong>{exam.require_webcam === false ? 'No Webcam' : 'Webcam On'}</strong></div>
+              {exam.passcode && <div className="exam-meta-item"><span>🔑</span> PIN Protected</div>}
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={openSettingsModal}
+              className="btn btn-ghost btn-md"
+              style={{ border: '1px solid #cbd5e1', color: '#334155', fontWeight: 600 }}
+            >
+              ⚙️ Edit Settings
+            </button>
             <button 
               onClick={handleTogglePublish}
               className={`btn ${exam.is_published ? 'btn-ghost' : 'btn-primary'} btn-md`}
@@ -1160,7 +1260,7 @@ Points: 2`);
                       <span>Importing Questions...</span>
                     </>
                   ) : (
-                    <span>🚀 Import All {parsedPreview.length} Question{parsedPreview.length > 1 ? 's' : ''} to Exam</span>
+                    <span>🚀 Import All {parsedPreview.length} Question{parsedPreview.length === 1 ? '' : 's'} to Exam</span>
                   )}
                 </button>
               </div>
@@ -1922,6 +2022,182 @@ Points: 2`);
                 {deleteLoading ? 'Archiving...' : 'Yes, Archive Exam'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showSettingsModal && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              padding: '28px',
+              maxWidth: '620px',
+              width: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15)',
+              border: '1px solid #e2e8f0',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                ⚙️ Edit Examination Settings
+              </h3>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowSettingsModal(false)}
+                disabled={savingSettings}
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveExamSettings}>
+              <div className="form-group">
+                <label className="form-label">Examination Title</label>
+                <input
+                  type="text"
+                  required
+                  className="form-input"
+                  value={settingsForm.title}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, title: e.target.value })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Description & Guidelines</label>
+                <textarea
+                  rows={3}
+                  className="form-textarea"
+                  value={settingsForm.description}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, description: e.target.value })}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div className="form-group">
+                  <label className="form-label">Subject / Tech Stack</label>
+                  <input
+                    type="text"
+                    required
+                    className="form-input"
+                    value={settingsForm.subject}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, subject: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Duration (Minutes)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    className="form-input"
+                    value={settingsForm.duration_minutes}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, duration_minutes: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div className="form-group">
+                  <label className="form-label">Start Window (Optional)</label>
+                  <input
+                    type="datetime-local"
+                    className="form-input"
+                    value={settingsForm.start_time}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, start_time: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">End Window (Optional)</label>
+                  <input
+                    type="datetime-local"
+                    className="form-input"
+                    value={settingsForm.end_time}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, end_time: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div className="form-group">
+                  <label className="form-label">Exam Passcode (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="Leave blank for open access"
+                    className="form-input"
+                    value={settingsForm.passcode}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, passcode: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Max Warnings Allowed</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    className="form-input"
+                    value={settingsForm.max_warnings}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, max_warnings: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: '#f8fafc', padding: '14px 16px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600, color: '#0f172a' }}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.require_webcam}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, require_webcam: e.target.checked })}
+                  />
+                  Require AI Webcam Proctoring
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600, color: '#0f172a' }}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.require_phone_sidecar}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, require_phone_sidecar: e.target.checked })}
+                  />
+                  Require Dual-Angle Phone Sidecar Camera
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setShowSettingsModal(false)}
+                  disabled={savingSettings}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={savingSettings}
+                >
+                  {savingSettings ? 'Saving...' : 'Save Settings'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

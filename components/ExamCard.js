@@ -12,7 +12,7 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
   const [deleting, setDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const subjectStyle = getSubjectStyling(exam.subject);
 
   const handleDeleteClick = (e) => {
@@ -45,52 +45,40 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
     }
   };
 
-  const isCoding = exam.title?.toLowerCase().includes('coding') || exam.description?.toLowerCase().includes('coding');
-  const isHybrid = exam.title?.toLowerCase().includes('hybrid') || exam.description?.toLowerCase().includes('hybrid');
+  const questionTypes = Array.isArray(exam.questions)
+    ? exam.questions.map((q) => q?.question_type).filter(Boolean)
+    : [];
+  const hasCodingQ = questionTypes.some((t) => t === 'coding' || t === 'project');
+  const hasTheoryQ = questionTypes.some((t) => t === 'mcq' || t === 'short_answer');
+
+  const isHybrid = questionTypes.length > 0
+    ? (hasCodingQ && hasTheoryQ)
+    : (exam.title?.toLowerCase().includes('hybrid') || exam.description?.toLowerCase().includes('hybrid'));
+  const isCoding = questionTypes.length > 0
+    ? (hasCodingQ && !hasTheoryQ)
+    : (!isHybrid && (exam.title?.toLowerCase().includes('coding') || exam.description?.toLowerCase().includes('coding')));
   const displayTitle = exam.title?.replace(/^\[(Coding Practical|Hybrid Assessment|Theory MCQ)\]\s*/i, '');
 
   return (
     <>
     <Link href={href} style={{ textDecoration: 'none', color: 'inherit', display: 'block', height: '100%' }}>
       <div className="glass-card" style={{ height: '100%', position: 'relative' }}>
-        <div className="exam-card-inner">
-          <div className="exam-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="exam-card-inner" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+          <div className="exam-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'nowrap', minWidth: 0 }}>
               <span className="badge-subject" style={{
                 background: subjectStyle.bg,
                 color: subjectStyle.color,
-                borderColor: subjectStyle.border
+                borderColor: subjectStyle.border,
+                whiteSpace: 'nowrap',
               }}>
                 {subjectStyle.label}
               </span>
 
-              {isCoding ? (
-                <span style={{
-                  padding: '3px 8px',
-                  borderRadius: '12px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  background: '#ecfdf5',
-                  color: '#059669',
-                  border: '1px solid #a7f3d0'
-                }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top"}}><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> Live Coding
-                </span>
-              ) : isHybrid ? (
-                <span style={{
-                  padding: '3px 8px',
-                  borderRadius: '12px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  border: '1px solid #bfdbfe'
-                }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top"}}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Theory + Code
-                </span>
-              ) : null}
-
-              <span className={`badge-status ${exam.is_published ? 'badge-published' : 'badge-draft'}`}>
+              <span
+                className={`badge-status ${exam.is_published ? 'badge-published' : 'badge-draft'}`}
+                style={{ whiteSpace: 'nowrap' }}
+              >
                 {exam.is_published ? <><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top", marginTop:"2px"}}><circle cx="12" cy="12" r="10"></circle></svg> Published</> : <><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px", display:"inline-block", verticalAlign:"text-top", marginTop:"2px"}}><circle cx="12" cy="12" r="10"></circle></svg> Draft</>}
               </span>
             </div>
@@ -111,7 +99,9 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '5px',
-                  fontWeight: 600
+                  fontWeight: 600,
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
                 }}
                 title="Delete this exam permanently"
               >
@@ -121,9 +111,43 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
           </div>
 
           <h3 className="exam-title" style={{ marginTop: '12px' }}>{displayTitle}</h3>
-          <p className="exam-description">
+          <p className="exam-description" style={{ flex: 1 }}>
             {exam.description || 'No description provided for this exam.'}
           </p>
+
+          {(isCoding || isHybrid) && (
+            <div style={{ marginTop: '10px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {isCoding ? (
+                <span style={{
+                  padding: '3px 9px',
+                  borderRadius: '12px',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  background: '#ecfdf5',
+                  color: '#059669',
+                  border: '1px solid #a7f3d0',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                }}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px"}}><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> Live Coding
+                </span>
+              ) : (
+                <span style={{
+                  padding: '3px 9px',
+                  borderRadius: '12px',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  background: '#eff6ff',
+                  color: '#2563eb',
+                  border: '1px solid #bfdbfe',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                }}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"4px"}}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Theory + Code
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="exam-meta">
             <div className="exam-meta-item">

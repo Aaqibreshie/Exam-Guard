@@ -47,10 +47,12 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
   if (examStats.length === 0) return null;
 
   return (
-    <div style={{ marginTop: '32px', marginBottom: '32px' }}>
-      <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff', marginBottom: '20px' }}>Advanced Analytics</h2>
+    <div style={{ marginTop: '32px', marginBottom: '36px' }}>
+      <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: '18px' }}>
+        Advanced Analytics
+      </h2>
       
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '24px' }}>
         
         {/* Exam Performance Chart */}
         <motion.div 
@@ -58,19 +60,19 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
           className="glass-card-static" 
-          style={{ padding: '24px', background: '#0f172a', border: '1px solid #1e293b' }}
+          style={{ padding: '24px', background: '#ffffff', border: '1px solid #e2e8f0' }}
         >
-          <h3 style={{ fontSize: '1.05rem', color: '#f8fafc', marginBottom: '8px', fontWeight: 700 }}>Class Averages</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '24px' }}>Average score per exam across all students</p>
+          <h3 style={{ fontSize: '1.05rem', color: '#0f172a', marginBottom: '4px', fontWeight: 700 }}>Class Averages</h3>
+          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '20px' }}>Average score per exam across completed submissions</p>
           
           <div style={{ height: '300px', width: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={examStats} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="name" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
+              <BarChart data={examStats} margin={{ top: 24, right: 16, left: -12, bottom: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} interval={0} angle={examStats.length > 6 ? -18 : 0} textAnchor={examStats.length > 6 ? 'end' : 'middle'} height={examStats.length > 6 ? 48 : 30} />
                 <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
-                <Tooltip content={<CustomExamTooltip />} cursor={{ fill: 'rgba(255,255,255,0.05)' }} />
-                <Bar dataKey="average" radius={[4, 4, 0, 0]} minPointSize={5} label={{ position: 'top', fill: '#94a3b8', fontSize: 12, formatter: (val) => val + '%' }}>
+                <Tooltip content={<CustomExamTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }} />
+                <Bar dataKey="average" radius={[6, 6, 0, 0]} minPointSize={5} label={{ position: 'top', fill: '#475569', fontSize: 11, fontWeight: 600, formatter: (val) => val + '%' }}>
                   {examStats.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.average >= 70 ? '#10b981' : (entry.average >= 50 ? '#f59e0b' : '#ef4444')} />
                   ))}
@@ -86,20 +88,20 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.1 }}
           className="glass-card-static" 
-          style={{ padding: '24px', background: '#0f172a', border: '1px solid #1e293b' }}
+          style={{ padding: '24px', background: '#ffffff', border: '1px solid #e2e8f0' }}
         >
-          <h3 style={{ fontSize: '1.05rem', color: '#f8fafc', marginBottom: '8px', fontWeight: 700 }}>Question Difficulty</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '24px' }}>Identify which topics students struggle with most</p>
+          <h3 style={{ fontSize: '1.05rem', color: '#0f172a', marginBottom: '4px', fontWeight: 700 }}>Question Difficulty</h3>
+          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '20px' }}>Lowest accuracy graded questions across your exams</p>
           
           {questionStats.length > 0 ? (
             <div style={{ height: '300px', width: '100%' }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={questionStats} layout="vertical" margin={{ top: 0, right: 20, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={true} vertical={false} />
+                <BarChart data={questionStats} layout="vertical" margin={{ top: 4, right: 40, left: 4, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
                   <XAxis type="number" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
-                  <YAxis dataKey="shortName" type="category" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} width={120} />
-                  <Tooltip content={<CustomQuestionTooltip />} cursor={{ fill: 'rgba(255,255,255,0.05)' }} />
-                  <Bar dataKey="successRate" radius={[0, 4, 4, 0]} barSize={20} minPointSize={5} label={{ position: 'right', fill: '#94a3b8', fontSize: 12, formatter: (val) => val + '%' }}>
+                  <YAxis dataKey="shortName" type="category" stroke="#475569" fontSize={12} tickLine={false} axisLine={false} width={145} />
+                  <Tooltip content={<CustomQuestionTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }} />
+                  <Bar dataKey="successRate" radius={[0, 6, 6, 0]} barSize={20} minPointSize={6} label={{ position: 'right', fill: '#475569', fontSize: 12, fontWeight: 600, formatter: (val) => val + '%' }}>
                     {questionStats.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.successRate >= 70 ? '#10b981' : (entry.successRate >= 50 ? '#f59e0b' : '#ef4444')} />
                     ))}
@@ -108,8 +110,8 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
               </ResponsiveContainer>
             </div>
           ) : (
-            <div style={{ height: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569' }}>
-              Not enough detailed question data yet.
+            <div style={{ height: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}>
+              Not enough graded question data yet.
             </div>
           )}
         </motion.div>

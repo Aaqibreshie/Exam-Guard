@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getSubjectStyling } from '@/lib/subject-helpers';
 import { ConfirmModal, AlertModal } from '@/components/Modal';
@@ -34,6 +34,45 @@ export default function QuestionBankPage() {
     LANGUAGE_SAMPLE_TEST_CASES.javascript.map((tc) => ({ ...tc }))
   );
   const [addLoading, setAddLoading] = useState(false);
+
+  // Filter, Search & Pagination State
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterSubject, setFilterSubject] = useState('all');
+  const [filterType, setFilterType] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [expandedQuestionId, setExpandedQuestionId] = useState(null);
+  const PAGE_SIZE = 15;
+
+  const availableSubjects = useMemo(() => {
+    const set = new Set();
+    questions.forEach((q) => {
+      if (q.subject) set.add(q.subject);
+    });
+    return Array.from(set).sort();
+  }, [questions]);
+
+  const filteredQuestions = useMemo(() => {
+    const qLower = searchQuery.trim().toLowerCase();
+    return questions.filter((item) => {
+      if (filterSubject !== 'all' && (item.subject || 'General') !== filterSubject) return false;
+      if (filterType !== 'all') {
+        const normalizedType = item.question_type === 'project' ? 'coding' : item.question_type;
+        if (normalizedType !== filterType) return false;
+      }
+      if (qLower) {
+        const hay = `${item.question || ''} ${item.subject || ''} ${item.correct_answer || ''}`.toLowerCase();
+        if (!hay.includes(qLower)) return false;
+      }
+      return true;
+    });
+  }, [questions, searchQuery, filterSubject, filterType]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedQuestions = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredQuestions.slice(start, start + PAGE_SIZE);
+  }, [filteredQuestions, safePage]);
 
   const fetchQuestions = useCallback(async () => {
     try {
@@ -616,37 +655,236 @@ export default function QuestionBankPage() {
           <p style={{ color: '#64748b' }}>Start adding questions here to reuse them across multiple exams.</p>
         </div>
       ) : (
-        <div style={{ display: 'grid', gap: '16px' }}>
-          {questions.map(q => {
-            const style = getSubjectStyling(q.subject);
-            return (
-              <div key={q.id} className="glass-card" style={{ padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '8px' }}>
-                    <span className="badge-subject" style={{ background: style.bg, color: style.color, borderColor: style.border }}>
-                      {style.label}
-                    </span>
-                    <span className="badge-subject" style={{ fontSize: '0.75rem', background: '#f8fafc', color: '#475569' }}>
-                      {q.question_type.toUpperCase().replace('_', ' ')}
-                    </span>
-                    <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>{q.points} pts</span>
-                  </div>
-                  <h4 style={{ fontSize: '1.05rem', color: '#0f172a', fontWeight: 600 }}>{q.question}</h4>
-                </div>
-                
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <button onClick={() => startEdit(q)} className="btn btn-ghost" title="Edit" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', padding: 0, borderRadius: '8px', color: '#64748b', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.color = '#059669'} onMouseLeave={e => e.currentTarget.style.color = '#64748b'}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path><path d="m15 5 4 4"></path></svg>
+        <>
+          {/* Filter & Search Toolbar */}
+          <div
+            className="glass-card-static"
+            style={{
+              padding: '16px 20px',
+              marginBottom: '20px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              {[
+                { key: 'all', label: `All (${questions.length})` },
+                { key: 'mcq', label: 'MCQ' },
+                { key: 'short_answer', label: 'Short Answer' },
+                { key: 'coding', label: 'Live Coding' },
+              ].map((t) => {
+                const active = filterType === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => {
+                      setFilterType(t.key);
+                      setCurrentPage(1);
+                    }}
+                    style={{
+                      border: active ? '1px solid #059669' : '1px solid #e2e8f0',
+                      background: active ? '#ecfdf5' : '#ffffff',
+                      color: active ? '#059669' : '#475569',
+                      fontWeight: active ? 700 : 600,
+                      fontSize: '0.8rem',
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {t.label}
                   </button>
-                  <button onClick={() => triggerDelete(q.id)} className="btn btn-ghost" title="Delete" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', padding: 0, borderRadius: '8px', color: '#64748b', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.color = '#ef4444'} onMouseLeave={e => e.currentTarget.style.color = '#64748b'}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
-                  </button>
-                </div>
+                );
+              })}
 
-              </div>
-            );
-          })}
-        </div>
+              {availableSubjects.length > 1 && (
+                <select
+                  className="form-input"
+                  value={filterSubject}
+                  onChange={(e) => {
+                    setFilterSubject(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  style={{ width: 'auto', minWidth: '150px', padding: '6px 12px', fontSize: '0.82rem', background: '#ffffff' }}
+                >
+                  <option value="all">All Subjects</option>
+                  {availableSubjects.map((sub) => (
+                    <option key={sub} value={sub}>{sub}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Search questions or answers..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                style={{ width: '250px', padding: '7px 12px', fontSize: '0.85rem', background: '#ffffff' }}
+              />
+              <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
+                Showing {paginatedQuestions.length} of {filteredQuestions.length}
+              </span>
+            </div>
+          </div>
+
+          {filteredQuestions.length === 0 ? (
+            <div className="glass-card-static" style={{ textAlign: 'center', padding: '44px 20px' }}>
+              <p style={{ color: '#475569', fontWeight: 600, marginBottom: '12px' }}>
+                No questions match the current filters.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setSearchQuery('');
+                  setFilterSubject('all');
+                  setFilterType('all');
+                  setCurrentPage(1);
+                }}
+              >
+                Reset Filters
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: '14px' }}>
+              {paginatedQuestions.map(q => {
+                const style = getSubjectStyling(q.subject);
+                const isExpanded = expandedQuestionId === q.id;
+                const isCodingItem = q.question_type === 'coding' || q.question_type === 'project';
+                return (
+                  <div key={q.id} className="glass-card" style={{ padding: '18px 20px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap' }}>
+                          <span className="badge-subject" style={{ background: style.bg, color: style.color, borderColor: style.border }}>
+                            {style.label}
+                          </span>
+                          <span className="badge-subject" style={{ fontSize: '0.75rem', background: '#f8fafc', color: '#475569' }}>
+                            {q.question_type.toUpperCase().replace('_', ' ')}
+                          </span>
+                          {isCodingItem && q.options?.language && (
+                            <span style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: '999px', background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0', fontWeight: 700 }}>
+                              {q.options.language}
+                            </span>
+                          )}
+                          <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>{q.points} pts</span>
+                        </div>
+                        <h4 style={{ fontSize: '1.02rem', color: '#0f172a', fontWeight: 600, margin: 0, lineHeight: 1.45 }}>
+                          {q.question}
+                        </h4>
+                      </div>
+                      
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedQuestionId(isExpanded ? null : q.id)}
+                          className="btn btn-ghost btn-sm"
+                          style={{ fontSize: '0.78rem', padding: '6px 10px', color: '#475569', border: '1px solid #e2e8f0' }}
+                        >
+                          {isExpanded ? 'Hide Details' : 'Preview'}
+                        </button>
+                        <button onClick={() => startEdit(q)} className="btn btn-ghost" title="Edit" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', padding: 0, borderRadius: '8px', color: '#64748b', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.color = '#059669'} onMouseLeave={e => e.currentTarget.style.color = '#64748b'}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path><path d="m15 5 4 4"></path></svg>
+                        </button>
+                        <button onClick={() => triggerDelete(q.id)} className="btn btn-ghost" title="Delete" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', padding: 0, borderRadius: '8px', color: '#64748b', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.color = '#ef4444'} onMouseLeave={e => e.currentTarget.style.color = '#64748b'}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #e2e8f0', fontSize: '0.86rem', color: '#334155' }}>
+                        {q.question_type === 'mcq' && Array.isArray(q.options) && (
+                          <div style={{ display: 'grid', gap: '6px' }}>
+                            {q.options.map((opt, idx) => {
+                              const isCorrectOpt = String(opt) === String(q.correct_answer);
+                              return (
+                                <div
+                                  key={idx}
+                                  style={{
+                                    padding: '6px 10px',
+                                    borderRadius: '6px',
+                                    background: isCorrectOpt ? '#ecfdf5' : '#f8fafc',
+                                    border: `1px solid ${isCorrectOpt ? '#a7f3d0' : '#e2e8f0'}`,
+                                    color: isCorrectOpt ? '#047857' : '#334155',
+                                    fontWeight: isCorrectOpt ? 700 : 500,
+                                  }}
+                                >
+                                  {isCorrectOpt ? '✓ ' : '• '}
+                                  {opt}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {q.question_type === 'short_answer' && (
+                          <div>
+                            <strong style={{ color: '#0f172a' }}>Expected Answer:</strong>{' '}
+                            <span style={{ color: '#047857', fontWeight: 600 }}>{q.correct_answer || '—'}</span>
+                          </div>
+                        )}
+                        {isCodingItem && (
+                          <div style={{ display: 'grid', gap: '8px' }}>
+                            <div>
+                              <strong>Test Cases:</strong> {Array.isArray(q.test_cases) ? q.test_cases.length : 0}
+                            </div>
+                            {q.starter_code && (
+                              <pre style={{ margin: 0, padding: '10px', borderRadius: '8px', background: '#0f172a', color: '#e2e8f0', fontSize: '0.78rem', overflowX: 'auto' }}>
+                                {q.starter_code}
+                              </pre>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {totalPages > 1 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', padding: '12px 4px' }}>
+                  <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
+                    Page {safePage} of {totalPages}
+                  </span>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={safePage <= 1}
+                      onClick={() => {
+                        setCurrentPage((p) => Math.max(1, p - 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                    >
+                      ← Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={safePage >= totalPages}
+                      onClick={() => {
+                        setCurrentPage((p) => Math.min(totalPages, p + 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                    >
+                      Next →
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       <AlertModal 

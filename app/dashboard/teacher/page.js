@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
-import ExamCard from '@/components/ExamCard';
 import TeacherAnalytics from '@/components/TeacherAnalytics';
+import TeacherExamGrid from '@/components/TeacherExamGrid';
 
 export default async function TeacherDashboard() {
   const supabase = await createClient();
@@ -19,10 +19,10 @@ export default async function TeacherDashboard() {
     );
   }
 
-  // Fetch exams created by this instructor
+  // Fetch exams created by this instructor (with question types for accurate badges)
   const { data: exams, error } = await supabase
     .from('exams')
-    .select('*')
+    .select('*, questions(question_type)')
     .eq('created_by', user.id)
     .order('created_at', { ascending: false });
 
@@ -45,8 +45,9 @@ export default async function TeacherDashboard() {
     
     const { data: subsData } = await supabase
       .from('submissions')
-      .select('exam_id, score, total_possible')
-      .in('exam_id', examIds);
+      .select('exam_id, score, total_possible, status')
+      .in('exam_id', examIds)
+      .in('status', ['submitted', 'expelled']);
 
     if (subsData) {
       subs = subsData;
@@ -84,13 +85,14 @@ export default async function TeacherDashboard() {
     });
   }
 
-  // Question Stats scoped strictly to this teacher's exams
+  // Question Stats scoped strictly to graded answers in this teacher's exams
   let questionStats = [];
   if (totalExams > 0 && examIds.length > 0) {
     const { data: answers } = await supabase
       .from('answers')
       .select('is_correct, question_id, questions!inner(question_text, exam_id)')
       .in('questions.exam_id', examIds)
+      .not('is_correct', 'is', null)
       .limit(2000);
       
     if (answers && answers.length > 0) {
@@ -157,34 +159,7 @@ export default async function TeacherDashboard() {
 
       <TeacherAnalytics examStats={examStats} questionStats={questionStats} />
 
-      <div style={{ marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>Your Examinations</h2>
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{totalExams} Total</span>
-      </div>
-
-      <div className="exam-grid">
-        {examList.length > 0 ? (
-          examList.map(exam => (
-            <ExamCard 
-              key={exam.id} 
-              exam={exam} 
-              role="teacher" 
-              href={`/dashboard/teacher/exam/${exam.id}`} 
-            />
-          ))
-        ) : (
-          <div className="glass-card-static" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '60px 20px', borderRadius: '20px' }}>
-            <div style={{ fontSize: '3rem', marginBottom: '16px' }}>📝</div>
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff', marginBottom: '8px' }}>No Exams Created Yet</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px', maxWidth: '400px', margin: '0 auto 24px' }}>
-              Create your first MERN or Git examination paper to test and evaluate students.
-            </p>
-            <Link href="/dashboard/teacher/create-exam" className="btn btn-primary btn-md">
-              Create Your First Exam →
-            </Link>
-          </div>
-        )}
-      </div>
+      <TeacherExamGrid exams={examList} />
     </div>
   );
 }

@@ -7,7 +7,7 @@ import Link from 'next/link';
 
 export default function CreateExamPage() {
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -17,6 +17,8 @@ export default function CreateExamPage() {
   const [endTime, setEndTime] = useState('');
   const [passcode, setPasscode] = useState('');
   const [maxWarnings, setMaxWarnings] = useState(3);
+  const [requireWebcam, setRequireWebcam] = useState(true);
+  const [requirePhoneSidecar, setRequirePhoneSidecar] = useState(false);
   
   const [examFormat, setExamFormat] = useState('coding'); // 'coding' | 'hybrid' | 'mcq'
   
@@ -40,11 +42,13 @@ export default function CreateExamPage() {
           title: formattedTitle,
           description,
           subject,
-          duration_minutes: parseInt(durationMinutes),
+          duration_minutes: parseInt(durationMinutes, 10) || 60,
           start_time: startTime || null,
           end_time: endTime || null,
           passcode: passcode || null,
-          max_warnings: parseInt(maxWarnings),
+          max_warnings: parseInt(maxWarnings, 10) || 3,
+          require_webcam: requireWebcam,
+          require_phone_sidecar: requirePhoneSidecar,
           created_by: user.id,
           total_marks: 0,
           is_published: false
@@ -54,7 +58,7 @@ export default function CreateExamPage() {
 
       if (insertError) throw insertError;
       
-      router.push(`/dashboard/teacher/exam/${data.id}`);
+      router.push(`/dashboard/teacher/exam/${data.id}?format=${examFormat}`);
     } catch (err) {
       console.error(err);
       setError(err.message);
@@ -269,6 +273,31 @@ export default function CreateExamPage() {
               <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '6px' }}>
                 If set, students must enter this PIN to start the exam.
               </p>
+            </div>
+
+            <div className="form-group">
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                Proctoring Controls
+              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '12px 14px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', color: '#0f172a', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={requireWebcam}
+                    onChange={(e) => setRequireWebcam(e.target.checked)}
+                  />
+                  Require AI Webcam Proctoring
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', color: '#0f172a', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={requirePhoneSidecar}
+                    onChange={(e) => setRequirePhoneSidecar(e.target.checked)}
+                  />
+                  Require Phone Sidecar Camera
+                </label>
+              </div>
             </div>
           </div>
 
