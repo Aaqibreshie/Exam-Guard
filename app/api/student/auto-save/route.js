@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient } from '@/lib/server-auth';
 import { saveAnswerBatch } from '@/lib/answer-persistence';
+import { getSubmissionDeadlineMs } from '@/lib/submission-guard';
 
 export async function POST(request) {
   try {
@@ -23,7 +24,7 @@ export async function POST(request) {
     // Verify submission belongs to user
     const { data: submission } = await adminSupabase
       .from('submissions')
-      .select('student_id, status')
+      .select('exam_id, student_id, status, started_at')
       .eq('id', submission_id)
       .single();
 
@@ -33,6 +34,17 @@ export async function POST(request) {
 
     if (submission.status !== 'in_progress') {
       return NextResponse.json({ error: 'Exam already submitted' }, { status: 400 });
+    }
+
+    const { data: examMeta } = await adminSupabase
+      .from('exams')
+      .select('duration_minutes, end_time')
+      .eq('id', submission.exam_id)
+      .single();
+
+    const deadlineMs = getSubmissionDeadlineMs(submission, examMeta);
+    if (deadlineMs && Date.now() > deadlineMs) {
+      return NextResponse.json({ error: 'Examination time limit exceeded' }, { status: 403 });
     }
 
     const rows = Object.entries(answers)

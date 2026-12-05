@@ -46,7 +46,7 @@ export default function CreateExamPage() {
           start_time: startTime || null,
           end_time: endTime || null,
           passcode: passcode || null,
-          max_warnings: parseInt(maxWarnings, 10) || 3,
+          max_warnings: Number.isNaN(parseInt(maxWarnings, 10)) ? 3 : Math.max(0, parseInt(maxWarnings, 10)),
           require_webcam: requireWebcam,
           require_phone_sidecar: requirePhoneSidecar,
           created_by: user.id,

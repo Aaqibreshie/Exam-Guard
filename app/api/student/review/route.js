@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { isAnswerKeyUnlocked } from '@/lib/submission-guard';
 
 export async function GET(request) {
   try {
@@ -108,6 +109,8 @@ export async function GET(request) {
       ansMap[a.question_id] = a;
     });
 
+    const keyUnlocked = isInstructor || isAnswerKeyUnlocked(examRaw);
+
     const breakdown = (questions || []).map(q => {
       let sc = q.starter_code || '';
       let tc = q.test_cases || [];
@@ -144,14 +147,28 @@ export async function GET(request) {
         isCorrect = String(studentAns).trim().toLowerCase() === String(correctAns).trim().toLowerCase();
       }
 
+      const visibleTestCases = keyUnlocked
+        ? tc
+        : (Array.isArray(tc) ? tc.filter((item) => !item?.hidden) : []);
+
+      let sanitizedOptions = parsedOptions || null;
+      if (!keyUnlocked && sanitizedOptions && typeof sanitizedOptions === 'object' && !Array.isArray(sanitizedOptions)) {
+        sanitizedOptions = {
+          ...sanitizedOptions,
+          ...(Array.isArray(sanitizedOptions.test_cases)
+            ? { test_cases: sanitizedOptions.test_cases.filter((item) => !item?.hidden) }
+            : {}),
+        };
+      }
+
       return {
         id: q.id,
         question_text: q.question_text,
         question_type: qType,
-        options: parsedOptions || null,
+        options: sanitizedOptions,
         starter_code: sc,
-        test_cases: tc,
-        correct_answer: correctAns,
+        test_cases: visibleTestCases,
+        correct_answer: keyUnlocked ? correctAns : null,
         points: q.points || 1,
         student_answer: studentAns,
         is_correct: isCorrect,
@@ -164,6 +181,8 @@ export async function GET(request) {
       submission,
       exam,
       breakdown,
+      answer_key_locked: !keyUnlocked,
+      answer_key_unlock_at: examRaw?.end_time || null,
       total_questions: breakdown.length,
       correct_count: breakdown.filter(b => b.is_correct).length
     });

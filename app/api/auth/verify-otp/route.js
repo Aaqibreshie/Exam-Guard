@@ -46,7 +46,9 @@ export async function POST(request) {
 
     const userData = storeResult.data || {};
     const meta = supabaseUser?.user_metadata || {};
-    const role = userData.role || meta.role || 'student';
+    const requestedRole = String(userData.role || meta.role || 'student').trim().toLowerCase();
+    const allowTeacherRole = requestedRole === 'teacher' && (!process.env.TEACHER_INVITE_CODE || userData.role === 'teacher');
+    const role = allowTeacherRole ? 'teacher' : 'student';
     const fullName = userData.fullName || meta.full_name || 'User';
     const subject = userData.subject ?? meta.subject ?? null;
     const batch = userData.batch || meta.batch || 'Batch 1 (Morning)';

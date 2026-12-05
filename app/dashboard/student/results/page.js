@@ -328,12 +328,12 @@ export default function StudentResults() {
                                     </span>
                                   </div>
 
-                                  <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
-                                    <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>
-                                      🎯 Correct Answer
+                                  <div style={{ padding: '10px 14px', borderRadius: '8px', background: q.correct_answer === null ? '#f8fafc' : '#f0fdf4', border: `1px solid ${q.correct_answer === null ? '#e2e8f0' : '#bbf7d0'}` }}>
+                                    <span style={{ fontSize: '0.7rem', fontWeight: 700, color: q.correct_answer === null ? '#64748b' : '#15803d', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>
+                                      {q.correct_answer === null ? '🔒 Answer Key Locked' : '🎯 Correct Answer'}
                                     </span>
-                                    <span style={{ color: '#15803d', fontWeight: 600 }}>
-                                      {q.correct_answer || 'Reference not specified'}
+                                    <span style={{ color: q.correct_answer === null ? '#64748b' : '#15803d', fontWeight: 600 }}>
+                                      {q.correct_answer === null ? 'Unlocks after exam window closes' : (q.correct_answer || 'Reference not specified')}
                                     </span>
                                   </div>
                                 </div>

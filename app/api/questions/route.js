@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { sanitizeQuestionForStudent } from '@/lib/submission-guard';
 
 export async function GET(request) {
   try {
@@ -59,18 +60,10 @@ export async function GET(request) {
 
     if (error) throw error;
 
-    // For students, sanitize test_cases to hide any marked with hidden: true
+    // For students, strip answer keys & hidden test cases (from both test_cases and options.test_cases)
     const questions = isInstructor
       ? rawQuestions
-      : (rawQuestions || []).map(q => {
-          if (Array.isArray(q.test_cases)) {
-            return {
-              ...q,
-              test_cases: q.test_cases.filter(tc => !tc.hidden)
-            };
-          }
-          return q;
-        });
+      : (rawQuestions || []).map((q) => sanitizeQuestionForStudent(q));
 
     return NextResponse.json({ questions });
   } catch (error) {

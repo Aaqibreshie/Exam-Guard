@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
 import { evaluateCodingAnswer } from '@/lib/server-code-eval';
 import { saveAnswerBatch } from '@/lib/answer-persistence';
+import { computeAuthoritativeSubmissionGuards } from '@/lib/submission-guard';
 
 export async function GET(request) {
   try {
@@ -223,16 +224,47 @@ export async function PATCH(request) {
       return NextResponse.json({ submission, already_submitted: true });
     }
 
-    const normalizedStatus = status === 'expelled' ? 'expelled' : 'submitted';
-
-    const { data: questions, error: qErr } = await adminSupabase
-      .from('questions')
-      .select('*')
-      .eq('exam_id', submission.exam_id);
+    const [{ data: examMeta }, { data: questions, error: qErr }] = await Promise.all([
+      adminSupabase
+        .from('exams')
+        .select('duration_minutes, max_warnings, end_time')
+        .eq('id', submission.exam_id)
+        .single(),
+      adminSupabase
+        .from('questions')
+        .select('*')
+        .eq('exam_id', submission.exam_id)
+    ]);
 
     if (qErr) throw qErr;
 
-    const safeAnswers = answers && typeof answers === 'object' ? answers : {};
+    const initialGuards = computeAuthoritativeSubmissionGuards({
+      submission,
+      exam: examMeta,
+      submittedAnswers: answers,
+      clientWarningCount: warning_count,
+      clientStatus: status,
+      clientAutoSubmitted: auto_submitted,
+    });
+
+    let answersToGrade = initialGuards.answersToGrade;
+    if (initialGuards.isPastDeadline) {
+      const { data: savedRows } = await adminSupabase
+        .from('answers')
+        .select('question_id, student_answer')
+        .eq('submission_id', submission_id);
+
+      const preDeadlineMap = {};
+      (savedRows || []).forEach((row) => {
+        if (row.student_answer !== undefined && row.student_answer !== null) {
+          preDeadlineMap[row.question_id] = row.student_answer;
+        }
+      });
+      answersToGrade = preDeadlineMap;
+    }
+
+    const safeAnswers = answersToGrade;
+    const normalizedStatus = initialGuards.status;
     let totalScore = 0;
     let totalPossible = 0;
 
@@ -324,10 +356,10 @@ export async function PATCH(request) {
       score: totalScore,
       total_possible: totalPossible,
       percentage,
-      status: normalizedStatus
+      status: normalizedStatus,
+      warning_count: initialGuards.authoritativeWarnings,
+      auto_submitted: initialGuards.autoSubmitted
     };
-    if (warning_count !== undefined) updates.warning_count = warning_count;
-    if (auto_submitted !== undefined) updates.auto_submitted = auto_submitted;
 
     const { data: updatedSubmission, error } = await adminSupabase
       .from('submissions')

@@ -15,6 +15,12 @@ import { VisionProctor } from '../lib/vision-proctor.js';
 import { saveAnswerBatch } from '../lib/answer-persistence.js';
 import { saveOtp, verifyStoredOtp } from '../lib/otp-store.js';
 import { isInstructorRole, isAdminRole } from '../lib/server-auth.js';
+import {
+  sanitizeQuestionForStudent,
+  computeAuthoritativeSubmissionGuards,
+  isAnswerKeyUnlocked,
+  validatePublicSignupRole,
+} from '../lib/submission-guard.js';
 
 describe('code-harness', () => {
   it('normalizes expected_output and expected fields consistently', () => {
@@ -241,5 +247,111 @@ describe('otp-store & server-auth helpers', () => {
     assert.equal(isInstructorRole('student'), false);
     assert.equal(isAdminRole('admin'), true);
     assert.equal(isAdminRole('teacher'), false);
+  });
+});
+
+describe('submission-guard integrity & sanitization', () => {
+  it('strips hidden test cases from both test_cases and options.test_cases', () => {
+    const sanitized = sanitizeQuestionForStudent({
+      id: 'q1',
+      question_type: 'project',
+      correct_answer: 'secret',
+      test_cases: [
+        { input: '1', expected_output: '2', hidden: false },
+        { input: '9', expected_output: '10', hidden: true },
+      ],
+      options: {
+        is_coding: true,
+        correct_answer: 'secret-opt',
+        test_cases: [
+          { input: 'a', expected_output: 'A', hidden: false },
+          { input: 'z', expected_output: 'Z', hidden: true },
+        ],
+      },
+    });
+
+    assert.equal('correct_answer' in sanitized, false);
+    assert.equal(sanitized.test_cases.length, 1);
+    assert.equal(sanitized.test_cases[0].input, '1');
+    assert.equal('correct_answer' in sanitized.options, false);
+    assert.equal(sanitized.options.test_cases.length, 1);
+    assert.equal(sanitized.options.test_cases[0].input, 'a');
+  });
+
+  it('prevents warning_count downgrade, respects zero-warning policy, and locks late answer injection', () => {
+    const startedAt = new Date(1_000_000).toISOString();
+
+    // Client tries warning_count: 0 when server recorded 3 against max_warnings: 3
+    const expelledGuards = computeAuthoritativeSubmissionGuards({
+      submission: { started_at: startedAt, warning_count: 3 },
+      exam: { duration_minutes: 60, max_warnings: 3 },
+      submittedAnswers: { q1: 'A' },
+      clientWarningCount: 0,
+      clientStatus: 'submitted',
+      nowMs: 1_100_000,
+    });
+    assert.equal(expelledGuards.authoritativeWarnings, 3);
+    assert.equal(expelledGuards.status, 'expelled');
+
+    // Zero-warning policy: 0 warnings submitted cleanly, 1 warning triggers expulsion
+    const zeroOk = computeAuthoritativeSubmissionGuards({
+      submission: { started_at: startedAt, warning_count: 0 },
+      exam: { duration_minutes: 60, max_warnings: 0 },
+      submittedAnswers: { q1: 'A' },
+      clientWarningCount: 0,
+      clientStatus: 'submitted',
+      nowMs: 1_100_000,
+    });
+    assert.equal(zeroOk.status, 'submitted');
+
+    const zeroExpelled = computeAuthoritativeSubmissionGuards({
+      submission: { started_at: startedAt, warning_count: 1 },
+      exam: { duration_minutes: 60, max_warnings: 0 },
+      submittedAnswers: { q1: 'A' },
+      clientWarningCount: 0,
+      clientStatus: 'submitted',
+      nowMs: 1_100_000,
+    });
+    assert.equal(zeroExpelled.status, 'expelled');
+
+    // Past duration + grace: falls back to preDeadlineAnswersMap
+    const lateGuards = computeAuthoritativeSubmissionGuards({
+      submission: { started_at: startedAt, warning_count: 0 },
+      exam: { duration_minutes: 30, max_warnings: 3 },
+      submittedAnswers: { q1: 'CHEATED_LATE' },
+      preDeadlineAnswersMap: { q1: 'SAVED_ON_TIME' },
+      clientWarningCount: 0,
+      clientStatus: 'submitted',
+      nowMs: 1_000_000 + 35 * 60 * 1000,
+    });
+    assert.equal(lateGuards.isPastDeadline, true);
+    assert.equal(lateGuards.autoSubmitted, true);
+    assert.deepEqual(lateGuards.answersToGrade, { q1: 'SAVED_ON_TIME' });
+  });
+
+  it('locks answer keys until end_time and blocks admin self-registration', () => {
+    const nowMs = 2_000_000;
+    assert.equal(isAnswerKeyUnlocked({ end_time: new Date(nowMs + 60_000).toISOString() }, nowMs), false);
+    assert.equal(isAnswerKeyUnlocked({ end_time: new Date(nowMs - 1_000).toISOString() }, nowMs), true);
+    assert.equal(isAnswerKeyUnlocked({ end_time: null }, nowMs), true);
+
+    const adminAttempt = validatePublicSignupRole({ role: 'admin' });
+    assert.equal(adminAttempt.allowed, false);
+    assert.equal(adminAttempt.status, 403);
+
+    const teacherLocked = validatePublicSignupRole({
+      role: 'teacher',
+      inviteCode: 'wrong',
+      configuredTeacherInviteCode: 'SECRET-FACULTY',
+    });
+    assert.equal(teacherLocked.allowed, false);
+
+    const teacherValid = validatePublicSignupRole({
+      role: 'teacher',
+      inviteCode: 'SECRET-FACULTY',
+      configuredTeacherInviteCode: 'SECRET-FACULTY',
+    });
+    assert.equal(teacherValid.allowed, true);
+    assert.equal(teacherValid.role, 'teacher');
   });
 });

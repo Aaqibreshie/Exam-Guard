@@ -182,7 +182,7 @@ export default function TakeExamPage({ params }) {
           
           setTimeLeft(remainingSecs);
           setExamStarted(true);
-          initAntiCheat(subData.id, examData.max_warnings, subData.warning_count || 0);
+          initAntiCheat(subData.id, examData.max_warnings ?? 3, subData.warning_count || 0);
           if (examData.require_phone_sidecar) {
             initSidecarListener(`${examId}--${user.id}`, examData);
           }
@@ -474,7 +474,9 @@ export default function TakeExamPage({ params }) {
     setShowWarning(true);
     setWarningMessage(`AI Proctor Flag: ${details}`);
 
-    if (exam && newCount >= (exam.max_warnings || 3)) {
+    const effectiveMaxWarnings = exam?.max_warnings ?? 3;
+    const exceededLimit = effectiveMaxWarnings === 0 ? newCount > 0 : newCount >= effectiveMaxWarnings;
+    if (exam && exceededLimit) {
       await submitExamData(true, true);
     }
   };
@@ -533,7 +535,7 @@ export default function TakeExamPage({ params }) {
       setTimeLeft(remainingSecs);
       setExamStarted(true);
 
-      initAntiCheat(subData.id, exam.max_warnings, subData.warning_count || 0);
+      initAntiCheat(subData.id, exam.max_warnings ?? 3, subData.warning_count || 0);
       if (exam.require_phone_sidecar && user?.id) {
         initSidecarListener(`${examId}--${user.id}`, exam);
       }
@@ -605,7 +607,7 @@ export default function TakeExamPage({ params }) {
           submission_id: subId,
           answers: currentAnswers,
           status: expelled ? 'expelled' : 'submitted',
-          warning_count: warningCount,
+          warning_count: warningCountRef.current,
           auto_submitted: auto
         })
       });
@@ -974,14 +976,14 @@ export default function TakeExamPage({ params }) {
                         <div style={{
                           padding: '14px 16px',
                           borderRadius: '10px',
-                          background: '#f0fdf4',
-                          border: '1px solid #bbf7d0'
+                          background: q.correct_answer === null ? '#f8fafc' : '#f0fdf4',
+                          border: `1px solid ${q.correct_answer === null ? '#e2e8f0' : '#bbf7d0'}`
                         }}>
-                          <span style={{ fontSize: '0.75rem', color: '#15803d', fontWeight: 700, textTransform: 'uppercase' }}>
-                            🎯 Correct Answer
+                          <span style={{ fontSize: '0.75rem', color: q.correct_answer === null ? '#64748b' : '#15803d', fontWeight: 700, textTransform: 'uppercase' }}>
+                            {q.correct_answer === null ? '🔒 Answer Key Locked' : '🎯 Correct Answer'}
                           </span>
-                          <div style={{ fontSize: '0.95rem', fontWeight: 600, color: '#15803d', marginTop: '4px' }}>
-                            {q.correct_answer}
+                          <div style={{ fontSize: '0.95rem', fontWeight: 600, color: q.correct_answer === null ? '#64748b' : '#15803d', marginTop: '4px' }}>
+                            {q.correct_answer === null ? 'Available after the exam window closes.' : q.correct_answer}
                           </div>
                         </div>
                       </div>
@@ -1092,7 +1094,7 @@ export default function TakeExamPage({ params }) {
             </div>
             <div style={{ padding: '14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>🛡️ Security Max</div>
-              <strong style={{ fontSize: '1.1rem', color: '#e11d48' }}>{exam.max_warnings || 3} Warnings</strong>
+              <strong style={{ fontSize: '1.1rem', color: '#e11d48' }}>{exam.max_warnings ?? 3} Warnings</strong>
             </div>
           </div>
 
@@ -1333,7 +1335,7 @@ export default function TakeExamPage({ params }) {
           }}>
             <span style={{ fontSize: '0.85rem' }}>{warningCount > 0 ? '⚠️' : '🛡️'}</span>
             <span style={{ fontSize: '0.8rem', fontWeight: 700, color: warningCount > 0 ? '#e11d48' : '#059669' }}>
-              {warningCount} / {exam.max_warnings || 3} Warnings
+              {warningCount} / {exam.max_warnings ?? 3} Warnings
             </span>
           </div>
 

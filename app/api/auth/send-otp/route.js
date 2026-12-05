@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { saveOtp } from '@/lib/otp-store';
 import { sendOtpEmail } from '@/lib/email-service';
+import { validatePublicSignupRole } from '@/lib/submission-guard';
 
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { email, fullName, password, role, subject, batch } = body;
+    const { email, fullName, password, role, subject, batch, inviteCode } = body;
 
     const cleanEmail = String(email || '').trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -17,15 +18,25 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Password must be at least 6 characters long.' }, { status: 400 });
     }
 
+    const roleCheck = validatePublicSignupRole({
+      role,
+      inviteCode,
+      configuredTeacherInviteCode: process.env.TEACHER_INVITE_CODE,
+    });
+    if (!roleCheck.allowed) {
+      return NextResponse.json({ error: roleCheck.error }, { status: roleCheck.status });
+    }
+    const safeRole = roleCheck.role;
+
     // Generate random 6-digit OTP
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
 
     // Store hashed OTP + non-sensitive profile metadata (never plaintext password)
     await saveOtp(cleanEmail, otpCode, {
       fullName: fullName?.trim() || 'User',
-      role: role || 'student',
-      subject: role === 'student' ? subject : null,
-      batch: role === 'student' ? batch : null
+      role: safeRole,
+      subject: safeRole === 'student' ? subject : null,
+      batch: safeRole === 'student' ? batch : null
     });
 
     console.log(`\n========================================`);
@@ -51,9 +62,9 @@ export async function POST(request) {
         options: {
           data: {
             full_name: fullName?.trim() || 'User',
-            role: role || 'student',
-            subject: role === 'student' ? subject : null,
-            batch: role === 'student' ? batch : null
+            role: safeRole,
+            subject: safeRole === 'student' ? subject : null,
+            batch: safeRole === 'student' ? batch : null
           }
         }
       });
