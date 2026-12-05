@@ -192,15 +192,16 @@ export default function StudentExamList({ exams = [], submissions = [], userBatc
                     </span>
                   </div>
 
-                  <h3 className="exam-title" style={{ fontSize: '1.2rem', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
+                  <h3 className="exam-title">
                     {exam.title}
                   </h3>
                   
-                  <p className="exam-description" style={{ flex: 1, color: '#475569', fontSize: '0.9rem', marginBottom: '16px', lineHeight: 1.5 }}>
+                  <p className="exam-description">
                     {exam.description || 'Comprehensive evaluation assessment.'}
                   </p>
 
-                  <div className="exam-meta" style={{ marginBottom: '20px' }}>
+                  <div style={{ marginTop: 'auto', paddingTop: '6px' }}>
+                  <div className="exam-meta" style={{ marginBottom: '16px' }}>
                     <div className="exam-meta-item">
                       <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{color: '#94a3b8'}}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
                       <span><strong>{exam.duration_minutes}m</strong> duration</span>
@@ -253,6 +254,7 @@ export default function StudentExamList({ exams = [], submissions = [], userBatc
                       {submission?.status === 'in_progress' ? <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:'8px'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12c0-5.523 4.477-10 10-10 5.522 0 10 4.477 10 10 0 5.522-4.477 10-10 10-2.822 0-5.367-1.171-7.185-3.056"></path><path d="M3 13v5h5"></path></svg><span>Resume Exam Session</span></div> : <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:'8px'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg><span>Start Monitored Exam</span></div>}
                     </button>
                   )}
+                  </div>
                 </div>
               </div>
             );

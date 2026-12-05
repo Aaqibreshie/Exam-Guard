@@ -1491,7 +1491,7 @@ export default function TakeExamPage({ params }) {
       </div>
 
       {/* Main Examination Grid */}
-      <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 300px', gap: '24px' }}>
+      <div className="exam-workspace-grid">
         {/* Question & Answer Paper */}
         <div className="glass-card-static" style={{ padding: '36px' }}>
           {currentQ ? (

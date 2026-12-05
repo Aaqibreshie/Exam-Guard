@@ -721,7 +721,7 @@ export default function MockTestPage() {
         </div>
 
         {/* Question Area & Navigator Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: '20px' }}>
+        <div className="exam-workspace-grid">
           {/* Main Question Box */}
           <div className="glass-card-static" style={{ padding: '32px' }}>
             {currentQ ? (
@@ -1034,7 +1034,7 @@ export default function MockTestPage() {
         </div>
 
         {/* Difficulty & Format Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '28px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '24px', marginBottom: '28px' }}>
           {/* Difficulty */}
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '8px' }}>
@@ -1101,7 +1101,7 @@ export default function MockTestPage() {
         </div>
 
         {/* Questions & Duration Controls */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '24px', marginBottom: '24px' }}>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
               <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#334155', margin: 0 }}>

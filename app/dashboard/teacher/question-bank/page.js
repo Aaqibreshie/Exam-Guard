@@ -462,7 +462,7 @@ export default function QuestionBankPage() {
             </div>
           ) : (
             <form onSubmit={editingQuestion ? handleUpdateQuestion : handleAddQuestion}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '20px', marginBottom: '20px' }}>
               <div className="form-group">
                 <label className="form-label">Type</label>
                 <select className="form-select" value={qType} onChange={e => setQType(e.target.value)}>

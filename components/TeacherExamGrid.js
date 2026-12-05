@@ -72,7 +72,7 @@ export default function TeacherExamGrid({ exams = [] }) {
 
         {exams.length > 0 && (
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', background: '#f1f5f9', padding: '4px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', background: '#f1f5f9', padding: '4px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
               {[
                 { key: 'all', label: `All (${exams.length})` },
                 { key: 'published', label: `Published (${publishedCount})` },
@@ -107,7 +107,7 @@ export default function TeacherExamGrid({ exams = [] }) {
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
                 className="form-select"
-                style={{ padding: '7px 40px 7px 14px', fontSize: '0.82rem', width: 'auto', minWidth: '150px', backgroundColor: '#ffffff' }}
+                style={{ padding: '7px 40px 7px 14px', fontSize: '0.82rem', width: 'auto', minWidth: '140px', backgroundColor: '#ffffff' }}
               >
                 <option value="all">All Subjects</option>
                 {subjects.map((sub) => (
@@ -122,7 +122,7 @@ export default function TeacherExamGrid({ exams = [] }) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="form-input"
-              style={{ padding: '7px 12px', fontSize: '0.85rem', width: '210px', background: '#ffffff' }}
+              style={{ padding: '7px 12px', fontSize: '0.85rem', flex: '1 1 180px', minWidth: '160px', maxWidth: '240px', background: '#ffffff' }}
             />
           </div>
         )}

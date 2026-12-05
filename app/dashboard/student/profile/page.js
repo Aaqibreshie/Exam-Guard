@@ -171,7 +171,7 @@ export default function StudentProfilePage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         
         {/* Row 1: Profile Avatar & Quick Stats */}
-        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '24px' }}>
           {/* Avatar Card */}
           <div className="glass-card-static" style={{ padding: '32px', textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
             <div style={{ 
@@ -191,7 +191,7 @@ export default function StudentProfilePage() {
           </div>
 
           {/* Quick Stats */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '24px' }}>
             <div className="glass-card-static" style={{ padding: '32px', display: 'flex', alignItems: 'center', gap: '20px' }}>
               <div style={{ width: '64px', height: '64px', borderRadius: '16px', background: 'var(--accent-cyan-light)', color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>
                 📝
@@ -220,7 +220,7 @@ export default function StudentProfilePage() {
         </div>
 
         {/* Row 3: Account Settings & Recent Exams */}
-        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '24px' }}>
           {/* Account Settings */}
           <div className="glass-card-static" style={{ padding: '24px' }}>
             <h3 style={{ fontSize: '1.1rem', marginBottom: '20px', color: '#0f172a', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px', fontWeight: 700 }}>

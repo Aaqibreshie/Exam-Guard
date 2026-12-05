@@ -67,9 +67,9 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
           
           <div style={{ height: '300px', width: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={examStats} margin={{ top: 24, right: 16, left: -12, bottom: 8 }}>
+              <BarChart data={examStats} margin={{ top: 24, right: 16, left: -12, bottom: 22 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} interval={0} angle={examStats.length > 6 ? -18 : 0} textAnchor={examStats.length > 6 ? 'end' : 'middle'} height={examStats.length > 6 ? 48 : 30} />
+                <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} interval={0} angle={examStats.length > 5 ? -18 : 0} textAnchor={examStats.length > 5 ? 'end' : 'middle'} height={examStats.length > 5 ? 58 : 34} />
                 <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
                 <Tooltip content={<CustomExamTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }} />
                 <Bar dataKey="average" radius={[6, 6, 0, 0]} minPointSize={5} label={{ position: 'top', fill: '#475569', fontSize: 11, fontWeight: 600, formatter: (val) => val + '%' }}>
@@ -99,7 +99,19 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
                 <BarChart data={questionStats} layout="vertical" margin={{ top: 4, right: 40, left: 4, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
                   <XAxis type="number" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
-                  <YAxis dataKey="shortName" type="category" stroke="#475569" fontSize={12} tickLine={false} axisLine={false} width={145} />
+                  <YAxis
+                    dataKey="shortName"
+                    type="category"
+                    stroke="#475569"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    width={150}
+                    tickFormatter={(val) => {
+                      const s = String(val || '').replace(/\s+/g, ' ').trim();
+                      return s.length > 22 ? `${s.slice(0, 21)}…` : s;
+                    }}
+                  />
                   <Tooltip content={<CustomQuestionTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }} />
                   <Bar dataKey="successRate" radius={[0, 6, 6, 0]} barSize={20} minPointSize={6} label={{ position: 'right', fill: '#475569', fontSize: 12, fontWeight: 600, formatter: (val) => val + '%' }}>
                     {questionStats.map((entry, index) => (

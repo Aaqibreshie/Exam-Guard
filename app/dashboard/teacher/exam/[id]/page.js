@@ -2047,7 +2047,7 @@ Points: 2`);
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '16px' }}>
                 <div className="form-group">
                   <label className="form-label">Subject / Tech Stack</label>
                   <input
@@ -2071,7 +2071,7 @@ Points: 2`);
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '16px' }}>
                 <div className="form-group">
                   <label className="form-label">Start Window (Optional)</label>
                   <input
@@ -2092,7 +2092,7 @@ Points: 2`);
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '16px' }}>
                 <div className="form-group">
                   <label className="form-label">Exam Passcode (Optional)</label>
                   <input
