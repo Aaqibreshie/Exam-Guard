@@ -92,7 +92,7 @@ export default function CreateExamPage() {
 
   return (
     <div className="dashboard-container" style={{ maxWidth: '820px' }}>
-      <div style={{ marginBottom: '32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ marginBottom: '28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h1 className="dashboard-title" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#059669" }}>
@@ -124,11 +124,11 @@ export default function CreateExamPage() {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#059669" }}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
               Examination Format & Assessment Type
             </label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '14px' }}>
               {[
-                { id: 'coding', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>, title: 'Live Coding Practical', desc: 'In-browser IDE, test cases & auto-execution' },
-                { id: 'hybrid', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>, title: 'Hybrid Assessment', desc: 'Combined Theory MCQs & Coding challenges' },
-                { id: 'mcq', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"/></svg>, title: 'Theory & MCQs', desc: 'Multiple-choice and short answer questions' }
+                { id: 'coding', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>, title: 'Live Coding', desc: 'In-browser IDE, test cases & auto-execution' },
+                { id: 'hybrid', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>, title: 'Hybrid Exam', desc: 'Combined Theory MCQs & Coding challenges' },
+                { id: 'mcq', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"/></svg>, title: 'Theory & MCQs', desc: 'Multiple-choice and short answer questions' }
               ].map(f => (
                 <div
                   key={f.id}
@@ -139,19 +139,23 @@ export default function CreateExamPage() {
                     }
                   }}
                   style={{
-                    padding: '16px',
+                    padding: '15px 16px',
                     borderRadius: '12px',
                     cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
                     background: examFormat === f.id ? '#f0fdf4' : '#ffffff',
                     border: `2px solid ${examFormat === f.id ? '#10b981' : '#e2e8f0'}`,
                     boxShadow: examFormat === f.id ? '0 4px 12px rgba(16,185,129,0.1)' : '0 2px 4px rgba(0,0,0,0.02)',
                     transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                       <div style={{ 
-                        padding: '6px', 
+                        width: '32px',
+                        height: '32px',
+                        flexShrink: 0,
                         borderRadius: '8px', 
                         background: examFormat === f.id ? '#10b98120' : '#f1f5f9',
                         color: examFormat === f.id ? '#059669' : '#64748b',
@@ -159,17 +163,17 @@ export default function CreateExamPage() {
                       }}>
                         {f.icon}
                       </div>
-                      <strong style={{ fontSize: '0.95rem', color: examFormat === f.id ? '#065f46' : '#0f172a' }}>{f.title}</strong>
+                      <strong style={{ fontSize: '0.92rem', color: examFormat === f.id ? '#065f46' : '#0f172a', whiteSpace: 'nowrap' }}>{f.title}</strong>
                     </div>
-                    <div>
+                    <div style={{ flexShrink: 0, lineHeight: 0 }}>
                       {f.id === examFormat ? (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="#10b981" stroke="#10b981" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" fill="#fff" stroke="#fff"/></svg>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="#10b981" stroke="#10b981" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" fill="#fff" stroke="#fff"/></svg>
                       ) : (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle></svg>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle></svg>
                       )}
                     </div>
                   </div>
-                  <div style={{ fontSize: '0.8rem', color: examFormat === f.id ? '#047857' : '#64748b', lineHeight: '1.4' }}>{f.desc}</div>
+                  <div style={{ fontSize: '0.8rem', color: examFormat === f.id ? '#047857' : '#64748b', lineHeight: '1.45' }}>{f.desc}</div>
                 </div>
               ))}
             </div>
@@ -209,8 +213,8 @@ export default function CreateExamPage() {
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', marginBottom: '24px' }}>
-            <div className="form-group">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '20px', marginBottom: '22px' }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="subject" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
                 Subject / Tech Stack
@@ -227,7 +231,7 @@ export default function CreateExamPage() {
               />
             </div>
             
-            <div className="form-group">
+            <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="duration" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                 Duration (Minutes)
@@ -246,8 +250,8 @@ export default function CreateExamPage() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', marginBottom: '24px' }}>
-            <div className="form-group">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '20px', marginBottom: '22px' }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="startTime" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                 Start Window (Optional)
@@ -262,7 +266,7 @@ export default function CreateExamPage() {
               />
             </div>
             
-            <div className="form-group">
+            <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="endTime" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
                 End Window (Optional)
@@ -278,8 +282,8 @@ export default function CreateExamPage() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', marginBottom: '24px' }}>
-            <div className="form-group">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '20px', marginBottom: '24px' }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="passcode" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
                 Exam Passcode (Optional)
@@ -293,18 +297,40 @@ export default function CreateExamPage() {
                 className="form-input"
                 style={{ background: '#f8fafc', border: '1px solid #cbd5e1', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.02)', padding: '12px 16px' }}
               />
-              <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '6px' }}>
-                If set, students must enter this PIN to start the exam.
+              <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '6px', marginBottom: 0 }}>
+                If set, students must enter this PIN to begin.
               </p>
             </div>
 
-            <div className="form-group">
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="maxWarnings" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                Max Warnings Allowed
+              </label>
+              <input 
+                id="maxWarnings"
+                type="number" 
+                required 
+                min="0"
+                value={maxWarnings} 
+                onChange={(e) => setMaxWarnings(e.target.value)}
+                className="form-input"
+                style={{ background: '#f8fafc', border: '1px solid #cbd5e1', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.02)', padding: '12px 16px' }}
+              />
+              <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '6px', marginBottom: 0 }}>
+                Violations before auto-expulsion (0 = zero tolerance).
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '20px', marginBottom: '28px' }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                Proctoring Controls
+                AI Proctoring Controls
               </label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '12px 14px' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', color: '#0f172a', fontWeight: 600 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.86rem', color: '#0f172a', fontWeight: 600 }}>
                   <input
                     type="checkbox"
                     checked={requireWebcam}
@@ -312,7 +338,7 @@ export default function CreateExamPage() {
                   />
                   Require AI Webcam Proctoring
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', color: '#0f172a', fontWeight: 600 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.86rem', color: '#0f172a', fontWeight: 600 }}>
                   <input
                     type="checkbox"
                     checked={requirePhoneSidecar}
@@ -320,7 +346,16 @@ export default function CreateExamPage() {
                   />
                   Require Phone Sidecar Camera
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', color: '#0f172a', fontWeight: 600 }}>
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                Paper Randomization
+              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '12px 14px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.86rem', color: '#0f172a', fontWeight: 600 }}>
                   <input
                     type="checkbox"
                     checked={shuffleQuestions}
@@ -328,7 +363,7 @@ export default function CreateExamPage() {
                   />
                   Shuffle Question Order Per Student
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', color: '#0f172a', fontWeight: 600 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.86rem', color: '#0f172a', fontWeight: 600 }}>
                   <input
                     type="checkbox"
                     checked={shuffleOptions}
@@ -338,26 +373,6 @@ export default function CreateExamPage() {
                 </label>
               </div>
             </div>
-          </div>
-
-          <div className="form-group" style={{ marginBottom: '32px' }}>
-            <label htmlFor="maxWarnings" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-              Max Anti-Cheat Warnings Allowed
-            </label>
-            <input 
-              id="maxWarnings"
-              type="number" 
-              required 
-              min="0"
-              value={maxWarnings} 
-              onChange={(e) => setMaxWarnings(e.target.value)}
-              className="form-input"
-              style={{ background: '#f8fafc', border: '1px solid #cbd5e1', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.02)', padding: '12px 16px' }}
-            />
-            <span style={{ color: '#64748b', fontSize: '0.8rem', marginTop: '6px', display: 'block' }}>
-              Number of tab-switches or suspicious events before auto-expulsion (default: 3).
-            </span>
           </div>
 
           <button 
