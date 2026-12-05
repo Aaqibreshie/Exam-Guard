@@ -112,30 +112,54 @@ export async function POST(request) {
       access_type,
       allowed_batch,
       require_phone_sidecar,
-      require_webcam
+      require_webcam,
+      shuffle_questions,
+      shuffle_options
     } = body;
 
-    const { data: exam, error } = await adminSupabase
+    const baseExamPayload = {
+      title,
+      description,
+      subject,
+      duration_minutes: Math.max(1, parseInt(duration_minutes, 10) || 60),
+      start_time: start_time || null,
+      end_time: end_time || null,
+      passcode: passcode || null,
+      max_warnings: Number.isNaN(parseInt(max_warnings, 10)) ? 3 : Math.max(0, parseInt(max_warnings, 10)),
+      access_type: access_type || 'all',
+      allowed_batch: allowed_batch || null,
+      require_phone_sidecar: Boolean(require_phone_sidecar),
+      require_webcam: require_webcam !== false,
+      created_by: user.id
+    };
+
+    const fullExamPayload = {
+      ...baseExamPayload,
+      shuffle_questions: Boolean(shuffle_questions),
+      shuffle_options: Boolean(shuffle_options),
+    };
+
+    let exam = null;
+    const { data: firstExam, error: firstErr } = await adminSupabase
       .from('exams')
-      .insert({
-        title,
-        description,
-        subject,
-        duration_minutes: Math.max(1, parseInt(duration_minutes, 10) || 60),
-        start_time: start_time || null,
-        end_time: end_time || null,
-        passcode: passcode || null,
-        max_warnings: Number.isNaN(parseInt(max_warnings, 10)) ? 3 : Math.max(0, parseInt(max_warnings, 10)),
-        access_type: access_type || 'all',
-        allowed_batch: allowed_batch || null,
-        require_phone_sidecar: Boolean(require_phone_sidecar),
-        require_webcam: require_webcam !== false,
-        created_by: user.id
-      })
+      .insert(fullExamPayload)
       .select()
       .single();
 
-    if (error) throw error;
+    if (firstErr && (firstErr.message?.includes('shuffle_') || firstErr.code === 'PGRST204' || firstErr.code === '42703')) {
+      const { data: fbExam, error: fbErr } = await adminSupabase
+        .from('exams')
+        .insert(baseExamPayload)
+        .select()
+        .single();
+      if (fbErr) throw fbErr;
+      exam = fbExam;
+    } else if (firstErr) {
+      throw firstErr;
+    } else {
+      exam = firstExam;
+    }
+
     return NextResponse.json({ exam });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -185,6 +209,8 @@ export async function PATCH(request) {
       'allowed_batch',
       'require_phone_sidecar',
       'require_webcam',
+      'shuffle_questions',
+      'shuffle_options',
     ];
     const safeUpdates = {};
     for (const key of allowedFields) {

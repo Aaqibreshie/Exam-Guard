@@ -21,6 +21,13 @@ import {
   isAnswerKeyUnlocked,
   validatePublicSignupRole,
 } from '../lib/submission-guard.js';
+import { applyDeterministicExamShuffle } from '../lib/exam-shuffle.js';
+import {
+  escapeCsvCell,
+  buildGradebookCsv,
+  buildGradebookFilename,
+  getCandidateIntegrityScore,
+} from '../lib/gradebook-export.js';
 
 describe('code-harness', () => {
   it('normalizes expected_output and expected fields consistently', () => {
@@ -380,5 +387,77 @@ describe('submission-guard integrity & sanitization', () => {
     });
     assert.equal(teacherValid.allowed, true);
     assert.equal(teacherValid.role, 'teacher');
+  });
+});
+
+describe('exam-shuffle & gradebook-export', () => {
+  it('deterministically shuffles questions and MCQ options per submissionId', () => {
+    const questions = [
+      { id: 'q1', question_type: 'mcq', options: ['Opt A', 'Opt B', 'Opt C', 'Opt D'] },
+      { id: 'q2', question_type: 'mcq', options: ['Red', 'Green', 'Blue', 'Yellow'] },
+      { id: 'q3', question_type: 'short_answer', options: null },
+      { id: 'q4', question_type: 'coding', options: { language: 'javascript' } },
+      { id: 'q5', question_type: 'mcq', options: ['One', 'Two', 'Three', 'Four'] },
+    ];
+
+    const runA1 = applyDeterministicExamShuffle(questions, {
+      submissionId: 'sub-alpha',
+      shuffleQuestions: true,
+      shuffleOptions: true,
+    });
+    const runA2 = applyDeterministicExamShuffle(questions, {
+      submissionId: 'sub-alpha',
+      shuffleQuestions: true,
+      shuffleOptions: true,
+    });
+    const runB = applyDeterministicExamShuffle(questions, {
+      submissionId: 'sub-beta-99',
+      shuffleQuestions: true,
+      shuffleOptions: true,
+    });
+
+    // Exact repeatability across page refreshes for same submission_id
+    assert.deepEqual(runA1, runA2);
+    // Non-mutation of source questions/options
+    assert.deepEqual(questions.map((q) => q.id), ['q1', 'q2', 'q3', 'q4', 'q5']);
+    assert.deepEqual(questions[0].options, ['Opt A', 'Opt B', 'Opt C', 'Opt D']);
+    // Coding options object remains untouched
+    const codingQ = runA1.find((q) => q.id === 'q4');
+    assert.deepEqual(codingQ.options, { language: 'javascript' });
+    // Distinct order for different submission_id
+    assert.notDeepEqual(
+      runA1.map((q) => q.id),
+      runB.map((q) => q.id)
+    );
+  });
+
+  it('escapes formula injection/RFC-4180 CSV cells and builds valid gradebook output', () => {
+    assert.equal(escapeCsvCell('=cmd()'), "'=cmd()");
+    assert.equal(escapeCsvCell('Ada, "Lovelace"'), '"Ada, ""Lovelace"""');
+    assert.equal(
+      getCandidateIntegrityScore([{ event_type: 'multiple_faces_detected' }, { event_type: 'tab_switch' }]),
+      70
+    );
+
+    const csv = buildGradebookCsv({
+      submissions: [
+        {
+          student: { full_name: '=SUM(A1:A2)', batch: 'Batch 1, AM' },
+          status: 'submitted',
+          score: 18,
+          total_possible: 20,
+          percentage: 90,
+          warning_count: 1,
+          cheat_logs: [{ event_type: 'tab_switch' }],
+          submitted_at: '2026-12-05T10:00:00.000Z',
+        },
+      ],
+    });
+
+    assert.ok(csv.includes("'=SUM(A1:A2)"));
+    assert.ok(csv.includes('"Batch 1, AM"'));
+    assert.ok(csv.includes('90%'));
+    assert.ok(csv.includes('95%'));
+    assert.match(buildGradebookFilename('HTML & CSS Class Test'), /^html-css-class-test-gradebook-\d{4}-\d{2}-\d{2}\.csv$/);
   });
 });

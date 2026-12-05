@@ -10,10 +10,33 @@ import { AlertModal } from '@/components/Modal';
 export default function ExamCard({ exam, role, href, onDeleted }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [cloning, setCloning] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const subjectStyle = getSubjectStyling(exam.subject);
+
+  const handleCloneClick = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (cloning) return;
+    setCloning(true);
+    try {
+      const res = await fetch('/api/exams/clone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exam_id: exam.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.exam) {
+        throw new Error(data.error || 'Failed to duplicate exam');
+      }
+      router.push(`/dashboard/teacher/exam/${data.exam.id}`);
+    } catch (err) {
+      setErrorMsg(`Failed to duplicate exam: ${err.message}`);
+      setCloning(false);
+    }
+  };
 
   const handleDeleteClick = (e) => {
     e.preventDefault();
@@ -84,29 +107,52 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
             </div>
 
             {role === 'teacher' && (
-              <button
-                type="button"
-                onClick={handleDeleteClick}
-                disabled={deleting}
-                style={{
-                  background: '#fff1f2',
-                  border: '1px solid #fecdd3',
-                  color: '#e11d48',
-                  padding: '5px 10px',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '0.8rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontWeight: 600,
-                  flexShrink: 0,
-                  whiteSpace: 'nowrap',
-                }}
-                title="Delete this exam permanently"
-              >
-                {deleting ? '...' : <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg> Delete</>}
-              </button>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={handleCloneClick}
+                  disabled={cloning}
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    color: '#475569',
+                    padding: '5px 8px',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.78rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                  }}
+                  title="Duplicate exam as a fresh draft"
+                >
+                  {cloning ? '...' : <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copy</>}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteClick}
+                  disabled={deleting}
+                  style={{
+                    background: '#fff1f2',
+                    border: '1px solid #fecdd3',
+                    color: '#e11d48',
+                    padding: '5px 10px',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.8rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                  }}
+                  title="Delete this exam permanently"
+                >
+                  {deleting ? '...' : <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg> Delete</>}
+                </button>
+              </div>
             )}
           </div>
 

@@ -5,6 +5,12 @@ import { createClient } from '@/lib/supabase/client';
 import { getSubjectStyling } from '@/lib/subject-helpers';
 import Link from 'next/link';
 import TeacherGrader from '@/components/TeacherGrader';
+import { AlertModal } from '@/components/Modal';
+import {
+  buildGradebookCsv,
+  buildGradebookFilename,
+  getCandidateIntegrityScore,
+} from '@/lib/gradebook-export';
 
 function LiveSidecarPreview({ examId, studentId }) {
   const supabase = createClient();
@@ -106,7 +112,7 @@ function LiveSidecarPreview({ examId, studentId }) {
 
 export default function ExamResultsPage({ params }) {
   const { id } = use(params);
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
 
   const [exam, setExam] = useState(null);
   const [submissions, setSubmissions] = useState([]);
@@ -115,6 +121,14 @@ export default function ExamResultsPage({ params }) {
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'in_progress' | 'submitted' | 'expelled'
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [liveAlert, setLiveAlert] = useState(null);
+
+  // Attempt Reopen / Reset Modal State
+  const [attemptModalSub, setAttemptModalSub] = useState(null);
+  const [attemptMode, setAttemptMode] = useState('reopen'); // 'reopen' | 'reset'
+  const [extraMinutes, setExtraMinutes] = useState(15);
+  const [resetWarnings, setResetWarnings] = useState(true);
+  const [processingAttempt, setProcessingAttempt] = useState(false);
+  const [feedbackModal, setFeedbackModal] = useState({ isOpen: false, title: '', message: '', isError: false });
 
   const submissionsRef = useRef([]);
   useEffect(() => {
@@ -260,18 +274,76 @@ export default function ExamResultsPage({ params }) {
     }
   };
 
-  const getIntegrityScore = (cheatLogs = []) => {
-    let score = 100;
-    cheatLogs.forEach(log => {
-      if (log.event_type === 'multiple_faces_detected' || log.event_type === 'llm_burst_detected' || log.event_type === 'ai_paste_detected' || log.event_type === 'camera_permission_denied' || log.event_type === 'camera_obstructed') {
-        score -= 25;
-      } else if (log.event_type === 'severe_head_turn_detected' || log.event_type === 'repeated_offscreen_glance' || log.event_type === 'face_away_detected' || log.event_type === 'student_absent' || log.event_type === 'dual_monitor_detected') {
-        score -= 15;
+  const handleExportCsv = () => {
+    const csvContent = buildGradebookCsv({ submissions: filteredSubmissions });
+    const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', buildGradebookFilename(exam?.title));
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePrintGradebook = () => {
+    window.print();
+  };
+
+  const openAttemptModal = (sub, mode = 'reopen') => {
+    setAttemptModalSub(sub);
+    setAttemptMode(mode);
+    setExtraMinutes(Math.min(exam?.duration_minutes || 60, 15));
+    setResetWarnings(true);
+  };
+
+  const handleAttemptAction = async (e) => {
+    e.preventDefault();
+    if (!attemptModalSub || processingAttempt) return;
+    setProcessingAttempt(true);
+    try {
+      const res = await fetch('/api/teacher/reset-attempt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          submission_id: attemptModalSub.id,
+          mode: attemptMode,
+          extra_minutes: extraMinutes,
+          reset_warnings: resetWarnings,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update candidate attempt');
+
+      if (attemptMode === 'reset') {
+        setSubmissions((prev) => prev.filter((s) => s.id !== attemptModalSub.id));
+        if (expandedSubId === attemptModalSub.id) setExpandedSubId(null);
       } else {
-        score -= 5;
+        await fetchResults();
       }
-    });
-    return Math.max(0, score);
+
+      setAttemptModalSub(null);
+      setFeedbackModal({
+        isOpen: true,
+        title: attemptMode === 'reset' ? 'Attempt Reset Complete' : 'Attempt Reopened',
+        message:
+          data.end_window_warning ||
+          (attemptMode === 'reset'
+            ? 'The previous attempt was removed. The candidate can now start a clean retake.'
+            : `The session has been reopened with ${data.granted_minutes} minute(s) remaining.`),
+        isError: false,
+      });
+    } catch (err) {
+      setFeedbackModal({
+        isOpen: true,
+        title: 'Action Failed',
+        message: err.message,
+        isError: true,
+      });
+    } finally {
+      setProcessingAttempt(false);
+    }
   };
 
   if (loading) {
@@ -309,7 +381,7 @@ export default function ExamResultsPage({ params }) {
 
   return (
     <div className="dashboard-container" style={{ maxWidth: '1140px' }}>
-      <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+      <div className="no-print" style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <Link href={`/dashboard/teacher/exam/${id}`} className="btn btn-ghost" style={{
           display: 'inline-flex', alignItems: 'center', gap: '8px',
           padding: '8px 16px', borderRadius: '8px',
@@ -321,7 +393,7 @@ export default function ExamResultsPage({ params }) {
           Back to Exam Paper & Candidate Settings
         </Link>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <span style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -342,6 +414,25 @@ export default function ExamResultsPage({ params }) {
             }} />
             {realtimeConnected ? 'LIVE REALTIME MONITOR' : 'Connecting Realtime...'}
           </span>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredSubmissions.length === 0}
+            className="btn btn-primary btn-sm"
+            style={{ fontSize: '0.8rem' }}
+          >
+            📥 Export CSV ({filteredSubmissions.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrintGradebook}
+            className="btn btn-ghost btn-sm"
+            style={{ border: '1px solid #e2e8f0', background: '#ffffff', fontSize: '0.8rem' }}
+          >
+            🖨️ Print
+          </button>
 
           <button
             type="button"
@@ -440,7 +531,7 @@ export default function ExamResultsPage({ params }) {
             </span>
           </div>
 
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div className="no-print" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             {[
               { id: 'all', label: `All (${totalSubs})` },
               { id: 'in_progress', label: `Live (${activeCount})` },
@@ -469,7 +560,7 @@ export default function ExamResultsPage({ params }) {
               <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Status</th>
               <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Integrity Score</th>
               <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Proctor Flags</th>
-              <th style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Actions</th>
+              <th className="no-print" style={{ padding: '14px 16px', color: '#64748b', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 700 }}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -487,7 +578,7 @@ export default function ExamResultsPage({ params }) {
                 const isPassed = (sub.percentage || 0) >= 50;
                 const isExpanded = expandedSubId === sub.id;
                 const logs = sub.cheat_logs || [];
-                const integrityScore = getIntegrityScore(logs);
+                const integrityScore = getCandidateIntegrityScore(logs);
 
                 return (
                   <Fragment key={sub.id}>
@@ -566,14 +657,28 @@ export default function ExamResultsPage({ params }) {
                         </span>
                       </td>
 
-                      <td style={{ padding: '16px' }}>
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          style={{ fontSize: '0.8rem', padding: '6px 12px', borderRadius: '6px', border: '1px solid #e2e8f0', background: isExpanded ? '#f1f5f9' : '#ffffff', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}
-                        >
-                          {isExpanded ? 'Hide Details ▲' : 'Inspect ▼'}
-                        </button>
+                      <td className="no-print" style={{ padding: '16px' }}>
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            style={{ fontSize: '0.8rem', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', background: isExpanded ? '#f1f5f9' : '#ffffff', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}
+                          >
+                            {isExpanded ? 'Hide ▲' : 'Inspect ▼'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openAttemptModal(sub, 'reopen');
+                            }}
+                            className="btn btn-ghost"
+                            style={{ fontSize: '0.78rem', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 600, whiteSpace: 'nowrap' }}
+                            title="Grant extra time or reset this candidate's attempt"
+                          >
+                            🔄 Reopen / Reset
+                          </button>
+                        </div>
                       </td>
                     </tr>
 
@@ -651,6 +756,138 @@ export default function ExamResultsPage({ params }) {
           </tbody>
         </table>
       </div>
+
+      {attemptModalSub && (
+        <div
+          className="no-print"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              padding: '28px',
+              maxWidth: '480px',
+              width: '100%',
+              border: '1px solid #e2e8f0',
+              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.15)',
+            }}
+          >
+            <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+              🔄 Manage Candidate Attempt
+            </h3>
+            <p style={{ color: '#475569', fontSize: '0.88rem', marginBottom: '18px' }}>
+              Candidate: <strong>{attemptModalSub.student?.full_name || 'Candidate'}</strong>
+            </p>
+
+            <form onSubmit={handleAttemptAction}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '18px' }}>
+                <button
+                  type="button"
+                  onClick={() => setAttemptMode('reopen')}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: attemptMode === 'reopen' ? '2px solid #059669' : '1px solid #e2e8f0',
+                    background: attemptMode === 'reopen' ? '#ecfdf5' : '#f8fafc',
+                    color: attemptMode === 'reopen' ? '#047857' : '#334155',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ⏱️ Reopen + Extra Time
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAttemptMode('reset')}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: attemptMode === 'reset' ? '2px solid #e11d48' : '1px solid #e2e8f0',
+                    background: attemptMode === 'reset' ? '#fff1f2' : '#f8fafc',
+                    color: attemptMode === 'reset' ? '#be123c' : '#334155',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🗑️ Clean Retake Reset
+                </button>
+              </div>
+
+              {attemptMode === 'reopen' ? (
+                <div style={{ display: 'grid', gap: '12px', marginBottom: '20px' }}>
+                  <div className="form-group">
+                    <label className="form-label">Remaining / Extra Minutes Granted</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={exam?.duration_minutes || 180}
+                      required
+                      className="form-input"
+                      value={extraMinutes}
+                      onChange={(e) => setExtraMinutes(e.target.value)}
+                    />
+                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                      Reopens this submission in progress with their saved answers intact (capped at {exam?.duration_minutes || 60}m exam duration).
+                    </span>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.88rem', fontWeight: 600, color: '#0f172a', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={resetWarnings}
+                      onChange={(e) => setResetWarnings(e.target.checked)}
+                    />
+                    Clear warning counter (0/{exam?.max_warnings ?? 3}) while keeping audit log
+                  </label>
+                </div>
+              ) : (
+                <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#fff1f2', border: '1px solid #fecdd3', color: '#9f1239', fontSize: '0.85rem', marginBottom: '20px' }}>
+                  This permanently deletes this submission, saved answers, and cheat logs so the candidate can start a brand-new attempt.
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setAttemptModalSub(null)}
+                  disabled={processingAttempt}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={attemptMode === 'reset' ? { background: '#e11d48', borderColor: '#e11d48' } : {}}
+                  disabled={processingAttempt}
+                >
+                  {processingAttempt ? 'Applying...' : attemptMode === 'reset' ? 'Confirm Reset' : 'Reopen Attempt'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <AlertModal
+        isOpen={feedbackModal.isOpen}
+        title={feedbackModal.title}
+        message={feedbackModal.message}
+        isError={feedbackModal.isError}
+        onClose={() => setFeedbackModal((prev) => ({ ...prev, isOpen: false }))}
+      />
     </div>
   );
 }

@@ -51,6 +51,7 @@ export default function TeacherExamDetailPage({ params }) {
   const [addLoading, setAddLoading] = useState(false);
   const [savingCandidates, setSavingCandidates] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [cloningExam, setCloningExam] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settingsForm, setSettingsForm] = useState({
     title: '',
@@ -63,6 +64,8 @@ export default function TeacherExamDetailPage({ params }) {
     max_warnings: 3,
     require_webcam: true,
     require_phone_sidecar: false,
+    shuffle_questions: false,
+    shuffle_options: false,
   });
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -197,6 +200,8 @@ export default function TeacherExamDetailPage({ params }) {
       max_warnings: exam.max_warnings ?? 3,
       require_webcam: exam.require_webcam !== false,
       require_phone_sidecar: Boolean(exam.require_phone_sidecar),
+      shuffle_questions: Boolean(exam.shuffle_questions),
+      shuffle_options: Boolean(exam.shuffle_options),
     });
     setShowSettingsModal(true);
   };
@@ -206,7 +211,7 @@ export default function TeacherExamDetailPage({ params }) {
     if (!exam) return;
     setSavingSettings(true);
     try {
-      const payload = {
+      const basePayload = {
         title: settingsForm.title.trim(),
         description: settingsForm.description.trim(),
         subject: settingsForm.subject.trim() || 'General',
@@ -219,22 +224,69 @@ export default function TeacherExamDetailPage({ params }) {
         require_phone_sidecar: Boolean(settingsForm.require_phone_sidecar),
       };
 
-      const { data: updatedExam, error: updErr } = await supabase
+      const fullPayload = {
+        ...basePayload,
+        shuffle_questions: Boolean(settingsForm.shuffle_questions),
+        shuffle_options: Boolean(settingsForm.shuffle_options),
+      };
+
+      let updatedExam = null;
+      let usedFallback = false;
+      const { data: firstTry, error: updErr } = await supabase
         .from('exams')
-        .update(payload)
+        .update(fullPayload)
         .eq('id', exam.id)
         .select()
         .single();
 
-      if (updErr) throw updErr;
+      if (updErr && (updErr.message?.includes('shuffle_') || updErr.code === 'PGRST204' || updErr.code === '42703')) {
+        usedFallback = true;
+        const { data: fbTry, error: fbErr } = await supabase
+          .from('exams')
+          .update(basePayload)
+          .eq('id', exam.id)
+          .select()
+          .single();
+        if (fbErr) throw fbErr;
+        updatedExam = fbTry;
+      } else if (updErr) {
+        throw updErr;
+      } else {
+        updatedExam = firstTry;
+      }
+
       setExam(updatedExam);
       setRequirePhoneSidecar(Boolean(updatedExam.require_phone_sidecar));
       setShowSettingsModal(false);
-      showNotification('Exam settings updated successfully!');
+      showNotification(
+        usedFallback
+          ? 'Settings saved (run the shuffle SQL migration in supabase-schema.sql to persist shuffle flags).'
+          : 'Exam settings updated successfully!'
+      );
     } catch (err) {
       showNotification(err.message, 'error');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleDuplicateExam = async () => {
+    if (!exam || cloningExam) return;
+    setCloningExam(true);
+    try {
+      const res = await fetch('/api/exams/clone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ exam_id: exam.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.exam) {
+        throw new Error(data.error || 'Failed to duplicate exam');
+      }
+      router.push(`/dashboard/teacher/exam/${data.exam.id}`);
+    } catch (err) {
+      showNotification(err.message, 'error');
+      setCloningExam(false);
     }
   };
 
@@ -970,6 +1022,15 @@ Points: 2`);
               >
                 ⚙️ Edit Settings
               </button>
+              <button
+                type="button"
+                onClick={handleDuplicateExam}
+                disabled={cloningExam}
+                className="btn btn-ghost btn-sm"
+                style={{ border: '1px solid #cbd5e1', color: '#334155', fontWeight: 600 }}
+              >
+                {cloningExam ? 'Cloning...' : '📋 Duplicate'}
+              </button>
               <button 
                 onClick={handleTogglePublish}
                 className={`btn ${exam.is_published ? 'btn-ghost' : 'btn-primary'} btn-sm`}
@@ -1000,6 +1061,8 @@ Points: 2`);
               <div className="exam-meta-item"><span>🛡️</span> <strong>Max {exam.max_warnings ?? 3}</strong> warnings</div>
               <div className="exam-meta-item"><span>📝</span> <strong>{questions.length}</strong> questions</div>
               <div className="exam-meta-item"><span>📷</span> <strong>{exam.require_webcam === false ? 'No Webcam' : 'Webcam On'}</strong></div>
+              {exam.shuffle_questions && <div className="exam-meta-item"><span>🔀</span> Shuffled Questions</div>}
+              {exam.shuffle_options && <div className="exam-meta-item"><span>🎲</span> Shuffled Options</div>}
               {exam.passcode && <div className="exam-meta-item"><span>🔑</span> PIN Protected</div>}
             </div>
           </div>
@@ -2180,6 +2243,22 @@ Points: 2`);
                     onChange={(e) => setSettingsForm({ ...settingsForm, require_phone_sidecar: e.target.checked })}
                   />
                   Require Dual-Angle Phone Sidecar Camera
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600, color: '#0f172a' }}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.shuffle_questions}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, shuffle_questions: e.target.checked })}
+                  />
+                  Shuffle Question Order Per Student
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600, color: '#0f172a' }}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.shuffle_options}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, shuffle_options: e.target.checked })}
+                  />
+                  Shuffle MCQ Options Per Student
                 </label>
               </div>
 

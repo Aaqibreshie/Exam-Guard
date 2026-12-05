@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
 import { sanitizeQuestionForStudent } from '@/lib/submission-guard';
+import { applyDeterministicExamShuffle } from '@/lib/exam-shuffle';
 
 export async function GET(request) {
   try {
@@ -19,6 +20,7 @@ export async function GET(request) {
     const role = await getUserRole(adminSupabase, user);
     const isInstructor = isInstructorRole(role);
     let hasAccess = false;
+    let activeSubmissionId = null;
 
     if (isInstructor) {
       if (isAdminRole(role)) {
@@ -45,6 +47,7 @@ export async function GET(request) {
 
       if (submission) {
         hasAccess = true;
+        activeSubmissionId = submission.id;
       }
     }
 
@@ -52,18 +55,29 @@ export async function GET(request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { data: rawQuestions, error } = await adminSupabase
-      .from('questions')
-      .select(isInstructor ? '*' : 'id, exam_id, question_text, question_type, options, points, order_index, starter_code, test_cases')
-      .eq('exam_id', exam_id)
-      .order('order_index');
+    const [{ data: examMeta }, { data: rawQuestions, error }] = await Promise.all([
+      isInstructor
+        ? Promise.resolve({ data: null })
+        : adminSupabase.from('exams').select('*').eq('id', exam_id).single(),
+      adminSupabase
+        .from('questions')
+        .select(isInstructor ? '*' : 'id, exam_id, question_text, question_type, options, points, order_index, starter_code, test_cases')
+        .eq('exam_id', exam_id)
+        .order('order_index')
+    ]);
 
     if (error) throw error;
 
-    // For students, strip answer keys & hidden test cases (from both test_cases and options.test_cases)
-    const questions = isInstructor
-      ? rawQuestions
-      : (rawQuestions || []).map((q) => sanitizeQuestionForStudent(q));
+    // For students, strip answer keys & hidden test cases, then apply deterministic shuffle if configured
+    let questions = rawQuestions;
+    if (!isInstructor) {
+      const sanitized = (rawQuestions || []).map((q) => sanitizeQuestionForStudent(q));
+      questions = applyDeterministicExamShuffle(sanitized, {
+        submissionId: activeSubmissionId,
+        shuffleQuestions: Boolean(examMeta?.shuffle_questions),
+        shuffleOptions: Boolean(examMeta?.shuffle_options),
+      });
+    }
 
     return NextResponse.json({ questions });
   } catch (error) {

@@ -19,6 +19,8 @@ export default function CreateExamPage() {
   const [maxWarnings, setMaxWarnings] = useState(3);
   const [requireWebcam, setRequireWebcam] = useState(true);
   const [requirePhoneSidecar, setRequirePhoneSidecar] = useState(false);
+  const [shuffleQuestions, setShuffleQuestions] = useState(false);
+  const [shuffleOptions, setShuffleOptions] = useState(false);
   
   const [examFormat, setExamFormat] = useState('coding'); // 'coding' | 'hybrid' | 'mcq'
   
@@ -36,27 +38,48 @@ export default function CreateExamPage() {
       // No longer prepending bracket tags to titles
       const formattedTitle = title;
 
-      const { data, error: insertError } = await supabase
+      const basePayload = {
+        title: formattedTitle,
+        description,
+        subject,
+        duration_minutes: parseInt(durationMinutes, 10) || 60,
+        start_time: startTime || null,
+        end_time: endTime || null,
+        passcode: passcode || null,
+        max_warnings: Number.isNaN(parseInt(maxWarnings, 10)) ? 3 : Math.max(0, parseInt(maxWarnings, 10)),
+        require_webcam: requireWebcam,
+        require_phone_sidecar: requirePhoneSidecar,
+        created_by: user.id,
+        total_marks: 0,
+        is_published: false
+      };
+
+      const fullPayload = {
+        ...basePayload,
+        shuffle_questions: shuffleQuestions,
+        shuffle_options: shuffleOptions,
+      };
+
+      let data = null;
+      const { data: firstTry, error: insertError } = await supabase
         .from('exams')
-        .insert([{
-          title: formattedTitle,
-          description,
-          subject,
-          duration_minutes: parseInt(durationMinutes, 10) || 60,
-          start_time: startTime || null,
-          end_time: endTime || null,
-          passcode: passcode || null,
-          max_warnings: Number.isNaN(parseInt(maxWarnings, 10)) ? 3 : Math.max(0, parseInt(maxWarnings, 10)),
-          require_webcam: requireWebcam,
-          require_phone_sidecar: requirePhoneSidecar,
-          created_by: user.id,
-          total_marks: 0,
-          is_published: false
-        }])
+        .insert([fullPayload])
         .select()
         .single();
 
-      if (insertError) throw insertError;
+      if (insertError && (insertError.message?.includes('shuffle_') || insertError.code === 'PGRST204' || insertError.code === '42703')) {
+        const { data: fallbackTry, error: fbErr } = await supabase
+          .from('exams')
+          .insert([basePayload])
+          .select()
+          .single();
+        if (fbErr) throw fbErr;
+        data = fallbackTry;
+      } else if (insertError) {
+        throw insertError;
+      } else {
+        data = firstTry;
+      }
       
       router.push(`/dashboard/teacher/exam/${data.id}?format=${examFormat}`);
     } catch (err) {
@@ -296,6 +319,22 @@ export default function CreateExamPage() {
                     onChange={(e) => setRequirePhoneSidecar(e.target.checked)}
                   />
                   Require Phone Sidecar Camera
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', color: '#0f172a', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={shuffleQuestions}
+                    onChange={(e) => setShuffleQuestions(e.target.checked)}
+                  />
+                  Shuffle Question Order Per Student
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem', color: '#0f172a', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={shuffleOptions}
+                    onChange={(e) => setShuffleOptions(e.target.checked)}
+                  />
+                  Shuffle MCQ Options Per Student
                 </label>
               </div>
             </div>

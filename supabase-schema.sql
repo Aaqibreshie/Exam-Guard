@@ -44,6 +44,8 @@ ALTER TABLE public.exams ADD COLUMN IF NOT EXISTS allowed_batch TEXT;
 ALTER TABLE public.exams ADD COLUMN IF NOT EXISTS passcode TEXT;
 ALTER TABLE public.exams ADD COLUMN IF NOT EXISTS require_phone_sidecar BOOLEAN DEFAULT false;
 ALTER TABLE public.exams ADD COLUMN IF NOT EXISTS require_webcam BOOLEAN DEFAULT true;
+ALTER TABLE public.exams ADD COLUMN IF NOT EXISTS shuffle_questions BOOLEAN DEFAULT false;
+ALTER TABLE public.exams ADD COLUMN IF NOT EXISTS shuffle_options BOOLEAN DEFAULT false;
 
 -- 3. Exam Candidates Table (Selected Students for an Exam)
 CREATE TABLE IF NOT EXISTS public.exam_candidates (

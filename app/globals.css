@@ -815,3 +815,25 @@ select.form-input:not(.premium-select),
 .table-row-hover tr:hover {
   background-color: #f8fafc;
 }
+
+@media print {
+  .navbar,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  .dashboard-container {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .glass-card-static,
+  .glass-card {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+}
