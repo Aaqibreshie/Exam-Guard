@@ -106,8 +106,8 @@ export default function TeacherExamGrid({ exams = [] }) {
               <select
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
-                className="form-input"
-                style={{ padding: '7px 12px', fontSize: '0.82rem', width: 'auto', minWidth: '140px', background: '#ffffff' }}
+                className="form-select"
+                style={{ padding: '7px 40px 7px 14px', fontSize: '0.82rem', width: 'auto', minWidth: '150px', backgroundColor: '#ffffff' }}
               >
                 <option value="all">All Subjects</option>
                 {subjects.map((sub) => (

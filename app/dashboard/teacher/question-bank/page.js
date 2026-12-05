@@ -455,7 +455,7 @@ export default function QuestionBankPage() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
               <div className="form-group">
                 <label className="form-label">Type</label>
-                <select className="form-input" value={qType} onChange={e => setQType(e.target.value)}>
+                <select className="form-select" value={qType} onChange={e => setQType(e.target.value)}>
                   <option value="mcq">Multiple Choice</option>
                   <option value="short_answer">Short Answer</option>
                   <option value="coding">Live Coding (Multi-Language)</option>
@@ -513,7 +513,7 @@ export default function QuestionBankPage() {
                 <div className="form-group" style={{ maxWidth: '280px' }}>
                   <label className="form-label">Programming Language</label>
                   <select
-                    className="form-input"
+                    className="form-select"
                     value={qLanguage}
                     onChange={(e) => {
                       const nextLang = e.target.value;
@@ -703,13 +703,13 @@ export default function QuestionBankPage() {
 
               {availableSubjects.length > 1 && (
                 <select
-                  className="form-input"
+                  className="form-select"
                   value={filterSubject}
                   onChange={(e) => {
                     setFilterSubject(e.target.value);
                     setCurrentPage(1);
                   }}
-                  style={{ width: 'auto', minWidth: '150px', padding: '6px 12px', fontSize: '0.82rem', background: '#ffffff' }}
+                  style={{ width: 'auto', minWidth: '160px', padding: '7px 40px 7px 14px', fontSize: '0.82rem', backgroundColor: '#ffffff' }}
                 >
                   <option value="all">All Subjects</option>
                   {availableSubjects.map((sub) => (

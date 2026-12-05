@@ -1372,8 +1372,8 @@ Points: 2`);
                           }
                           setQLanguage(nextLang);
                         }}
-                        className="form-input"
-                        style={{ padding: '8px 12px' }}
+                        className="form-select"
+                        style={{ padding: '8px 40px 8px 12px' }}
                       >
                         <option value="javascript">JavaScript (Node.js)</option>
                         <option value="python">Python 3.10</option>
