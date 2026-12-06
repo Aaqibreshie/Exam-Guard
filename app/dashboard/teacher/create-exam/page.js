@@ -91,7 +91,7 @@ export default function CreateExamPage() {
   };
 
   return (
-    <div className="dashboard-container" style={{ maxWidth: '820px' }}>
+    <div className="dashboard-container" style={{ width: '100%', maxWidth: '840px' }}>
       <div style={{ marginBottom: '28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h1 className="dashboard-title" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -109,7 +109,7 @@ export default function CreateExamPage() {
         </Link>
       </div>
       
-      <div className="glass-card-static" style={{ padding: '36px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', borderRadius: '16px' }}>
+      <div className="glass-card-static" style={{ padding: '32px', border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', borderRadius: '16px' }}>
         {error && (
           <div className="error-message" style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#fef2f2', color: '#ef4444', padding: '12px', borderRadius: '8px', marginBottom: '24px' }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>

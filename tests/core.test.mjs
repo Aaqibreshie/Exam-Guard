@@ -831,4 +831,39 @@ describe('comprehensive regression fixes', () => {
     assert.equal(areOutputsEqual('{"ok":true}', "{'ok': true}"), true);
     assert.equal(areOutputsEqual('["apple","banana"]', "['banana', 'apple']"), false);
   });
+
+  it('parses LeetCode-style JSON coding problems with solutionJS, category, fences, and rejects broken JSON instead of text fallback', () => {
+    const wrappedJson = [
+      '```json',
+      '[',
+      '  {',
+      '    "id": 1,',
+      '    "leetcodeNumber": 1,',
+      '    "title": "Two Sum",',
+      '    "difficulty": "Easy",',
+      '    "category": "Arrays & Hashing",',
+      '    "problem": "Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.",',
+      '    "solutionJS": "function twoSum(nums, target) {\\n  return [];\\n}",',
+      '    "timeComplexity": "O(n)",',
+      '    "spaceComplexity": "O(n)",',
+      '  },',
+      ']',
+      '```',
+    ].join('\n');
+
+    const parsed = autoDetectAndParse(wrappedJson);
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].question_type, 'coding');
+    assert.equal(parsed[0].subject, 'Arrays & Hashing');
+    assert.deepEqual(parsed[0].options, { language: 'javascript' });
+    assert.match(parsed[0].question_text, /^Two Sum\n\nGiven an array of integers nums/);
+    assert.match(parsed[0].correct_answer, /function twoSum\(nums, target\)/);
+    assert.match(parsed[0].starter_code, /function twoSum\(nums, target\)/);
+    assert.equal(parsed[0].points, 5);
+
+    assert.throws(
+      () => autoDetectAndParse('[ { "id": 1, "title": "Two Sum" '),
+      /Invalid JSON format/
+    );
+  });
 });

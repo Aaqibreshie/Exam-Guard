@@ -101,6 +101,19 @@ export default function QuestionBankPage() {
   const [bulkInput, setBulkInput] = useState('');
   const [bulkLoading, setBulkLoading] = useState(false);
 
+  const { bulkPreview, bulkParseError } = useMemo(() => {
+    if (!bulkInput.trim()) return { bulkPreview: [], bulkParseError: '' };
+    try {
+      const items = autoDetectAndParse(bulkInput);
+      return {
+        bulkPreview: items,
+        bulkParseError: items.length === 0 ? 'Could not detect any valid questions from the input.' : '',
+      };
+    } catch (err) {
+      return { bulkPreview: [], bulkParseError: err.message || 'Invalid format.' };
+    }
+  }, [bulkInput]);
+
   const loadSampleTemplate = (format) => {
     if (format === 'coding') {
       setBulkInput(JSON.stringify([
@@ -458,8 +471,52 @@ export default function QuestionBankPage() {
                 placeholder="Paste your JSON, CSV, or Raw Text questions here..."
                 style={{ fontFamily: 'monospace', fontSize: '0.9rem' }}
               />
-              <button onClick={handleBulkImport} className="btn btn-primary" style={{ marginTop: '16px' }} disabled={bulkLoading}>
-                {bulkLoading ? 'Importing...' : 'Start Import'}
+
+              {bulkParseError && (
+                <div style={{ marginTop: '12px', padding: '12px 14px', borderRadius: '10px', background: '#fff1f2', border: '1px solid #fecdd3', color: '#be123c', fontSize: '0.85rem', fontWeight: 600 }}>
+                  ⚠️ {bulkParseError}
+                </div>
+              )}
+
+              {bulkPreview.length > 0 && (
+                <div style={{ marginTop: '14px', padding: '14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                    <span style={{ fontSize: '0.85rem', padding: '3px 10px', borderRadius: '8px', background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontWeight: 700 }}>
+                      ✨ {bulkPreview.length} Question{bulkPreview.length === 1 ? '' : 's'} Ready to Import
+                    </span>
+                    <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
+                      {bulkPreview.filter((q) => q.question_type === 'coding' || q.question_type === 'project').length} Coding • {bulkPreview.filter((q) => q.question_type === 'mcq').length} MCQ
+                    </span>
+                  </div>
+                  <div style={{ maxHeight: '190px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {bulkPreview.slice(0, 30).map((q, idx) => (
+                      <div key={idx} style={{ padding: '8px 12px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.83rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                          <span style={{ color: '#0f172a', fontWeight: 600, overflowWrap: 'anywhere' }}>
+                            {idx + 1}. {q.question_text.split('\n')[0]}
+                          </span>
+                          <span style={{ flexShrink: 0, fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#ecfdf5', color: '#047857' }}>
+                            {q.question_type.toUpperCase().replace('_', ' ')} • {q.points}pt
+                          </span>
+                        </div>
+                        {q.subject && (
+                          <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '3px' }}>
+                            Subject: {q.subject}{q.correct_answer ? ' • Reference solution detected ✓' : ''}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                onClick={handleBulkImport}
+                className="btn btn-primary"
+                style={{ marginTop: '16px' }}
+                disabled={bulkLoading || bulkPreview.length === 0}
+              >
+                {bulkLoading ? 'Importing...' : `Import ${bulkPreview.length || ''} Question${bulkPreview.length === 1 ? '' : 's'}`.trim()}
               </button>
             </div>
           ) : (
@@ -798,7 +855,25 @@ export default function QuestionBankPage() {
                           )}
                           <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>{q.points} pts</span>
                         </div>
-                        <h4 style={{ fontSize: '1.02rem', color: '#0f172a', fontWeight: 600, margin: 0, lineHeight: 1.45 }}>
+                        <h4
+                          style={{
+                            fontSize: '1.02rem',
+                            color: '#0f172a',
+                            fontWeight: 600,
+                            margin: 0,
+                            lineHeight: 1.45,
+                            whiteSpace: 'pre-wrap',
+                            overflowWrap: 'anywhere',
+                            ...(isExpanded
+                              ? {}
+                              : {
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 3,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden',
+                                }),
+                          }}
+                        >
                           {q.question}
                         </h4>
                       </div>
@@ -858,9 +933,20 @@ export default function QuestionBankPage() {
                               <strong>Test Cases:</strong> {Array.isArray(q.test_cases) ? q.test_cases.length : 0}
                             </div>
                             {q.starter_code && (
-                              <pre style={{ margin: 0, padding: '10px', borderRadius: '8px', background: '#0f172a', color: '#e2e8f0', fontSize: '0.78rem', overflowX: 'auto' }}>
-                                {q.starter_code}
-                              </pre>
+                              <div>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>Starter Code:</div>
+                                <pre style={{ margin: 0, padding: '10px', borderRadius: '8px', background: '#0f172a', color: '#e2e8f0', fontSize: '0.78rem', overflowX: 'auto' }}>
+                                  {q.starter_code}
+                                </pre>
+                              </div>
+                            )}
+                            {q.correct_answer && (
+                              <div>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#047857', marginBottom: '4px' }}>Reference Code Solution:</div>
+                                <pre style={{ margin: 0, padding: '10px', borderRadius: '8px', background: '#090d16', color: '#4ade80', fontSize: '0.78rem', overflowX: 'auto' }}>
+                                  {q.correct_answer}
+                                </pre>
+                              </div>
                             )}
                           </div>
                         )}

@@ -46,6 +46,7 @@ export default function TeacherExamDetailPage({ params }) {
   const [bulkInput, setBulkInput] = useState('');
   const [bulkLoading, setBulkLoading] = useState(false);
   const [parsedPreview, setParsedPreview] = useState([]);
+  const [bulkParseError, setBulkParseError] = useState('');
   
   // Loading & Notifications
   const [loading, setLoading] = useState(true);
@@ -171,11 +172,14 @@ export default function TeacherExamDetailPage({ params }) {
       try {
         const parsed = parseBulkInput(bulkInput);
         setParsedPreview(parsed);
+        setBulkParseError(parsed.length === 0 ? 'Could not detect any valid questions.' : '');
       } catch (err) {
         setParsedPreview([]);
+        setBulkParseError(err.message || 'Invalid format.');
       }
     } else {
       setParsedPreview([]);
+      setBulkParseError('');
     }
   }, [bulkInput]);
 
@@ -1175,6 +1179,11 @@ Points: 2`);
                     className="form-textarea"
                     style={{ fontFamily: 'monospace', fontSize: '0.9rem', lineHeight: '1.5' }}
                   />
+                  {bulkParseError && (
+                    <div style={{ marginTop: '10px', padding: '10px 14px', borderRadius: '10px', background: '#fff1f2', border: '1px solid #fecdd3', color: '#be123c', fontSize: '0.85rem', fontWeight: 600 }}>
+                      ⚠️ {bulkParseError}
+                    </div>
+                  )}
                 </div>
 
                 {parsedPreview.length > 0 && (
