@@ -78,14 +78,14 @@ function LiveSidecarPreview({ examId, studentId }) {
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />
         ) : (
-          <span style={{ fontSize: '0.75rem', color: '#64748b', textAlign: 'center', padding: '8px' }}>
+          <span style={{ fontSize: '0.75rem', color: '#94a3b8', textAlign: 'center', padding: '8px' }}>
             {status === 'disconnected' ? 'Sidecar offline' : 'Waiting for phone snapshot...'}
           </span>
         )}
       </div>
 
-      <div>
-        <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ flex: 1, minWidth: '200px' }}>
+        <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '4px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <span>📱 Mobile Sidecar Desk View</span>
           <span style={{
             fontSize: '0.72rem',
@@ -97,11 +97,11 @@ function LiveSidecarPreview({ examId, studentId }) {
             {status === 'connected' ? '● Live Stream' : status === 'disconnected' ? '○ Disconnected' : '◌ Standby'}
           </span>
         </div>
-        <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8' }}>
+        <p style={{ margin: 0, fontSize: '0.8rem', color: '#cbd5e1' }}>
           Periodic low-res JPEG desk snapshots broadcast from the student&apos;s paired phone camera.
         </p>
         {lastUpdated && (
-          <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '6px', fontFamily: 'monospace' }}>
+          <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '6px', fontFamily: 'monospace' }}>
             Last frame: {new Date(lastUpdated).toLocaleTimeString()}
           </div>
         )}
@@ -799,7 +799,7 @@ export default function ExamResultsPage({ params }) {
                             <LiveSidecarPreview examId={exam.id} studentId={sub.student_id} />
                           )}
 
-                          <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                             <strong style={{ color: '#0f172a', fontSize: '0.9rem' }}>
                               🔍 Sensor & Anti-Cheat Audit Trail ({logs.length} events logged)
                             </strong>
@@ -825,10 +825,12 @@ export default function ExamResultsPage({ params }) {
                                     display: 'flex',
                                     justifyContent: 'space-between',
                                     alignItems: 'center',
+                                    flexWrap: 'wrap',
+                                    gap: '12px',
                                     fontSize: '0.85rem'
                                   }}
                                 >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 220px' }}>
                                     <span style={{ fontSize: '1.1rem' }}>{getLogIcon(log.event_type)}</span>
                                     <div>
                                       <strong style={{ color: '#0f172a', textTransform: 'capitalize' }}>
@@ -840,7 +842,7 @@ export default function ExamResultsPage({ params }) {
                                     </div>
                                   </div>
 
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                                     {log.evidence_url && (
                                       evidenceUrlsByLogId[log.id] ? (
                                         <button
@@ -881,7 +883,7 @@ export default function ExamResultsPage({ params }) {
                                         </span>
                                       )
                                     )}
-                                    <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontFamily: 'monospace' }}>
+                                    <span style={{ color: '#64748b', fontSize: '0.75rem', fontFamily: 'monospace' }}>
                                       {new Date(log.created_at).toLocaleTimeString()}
                                     </span>
                                   </div>
@@ -911,6 +913,7 @@ export default function ExamResultsPage({ params }) {
       {attemptModalSub && (
         <div
           className="no-print"
+          onClick={() => { if (!processingAttempt) setAttemptModalSub(null); }}
           style={{
             position: 'fixed',
             inset: 0,
@@ -924,6 +927,7 @@ export default function ExamResultsPage({ params }) {
           }}
         >
           <div
+            onClick={(e) => e.stopPropagation()}
             style={{
               background: '#ffffff',
               borderRadius: '16px',
@@ -942,7 +946,7 @@ export default function ExamResultsPage({ params }) {
             </p>
 
             <form onSubmit={handleAttemptAction}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '18px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: '10px', marginBottom: '18px' }}>
                 <button
                   type="button"
                   onClick={() => setAttemptMode('reopen')}

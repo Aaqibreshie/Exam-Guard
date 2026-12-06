@@ -34,6 +34,7 @@ export default function TakeExamPage({ params }) {
   const [reviewData, setReviewData] = useState([]);
   const [reviewFilter, setReviewFilter] = useState('all'); // 'all' | 'correct' | 'incorrect'
   const [examStarted, setExamStarted] = useState(false);
+  const [examLoadError, setExamLoadError] = useState('');
   const [user, setUser] = useState(null);
   const [passcodeInput, setPasscodeInput] = useState('');
   const [startError, setStartError] = useState('');
@@ -145,8 +146,21 @@ export default function TakeExamPage({ params }) {
       setUser(user);
       if (!user) return;
 
+      let apiErrorMessage = '';
       const [examApiRes, subRes] = await Promise.all([
-        fetch(`/api/exams?id=${examId}`).then(r => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`/api/exams?id=${examId}`)
+          .then(async (r) => {
+            const payload = await r.json().catch(() => ({}));
+            if (!r.ok) {
+              apiErrorMessage = payload.error || 'This examination is unavailable or restricted.';
+              return null;
+            }
+            return payload;
+          })
+          .catch(() => {
+            apiErrorMessage = 'Network error loading examination details.';
+            return null;
+          }),
         supabase
           .from('submissions')
           .select('*')
@@ -159,6 +173,9 @@ export default function TakeExamPage({ params }) {
 
       const examData = examApiRes?.exam || null;
       const subData = subRes.data;
+      if (!examData) {
+        setExamLoadError(apiErrorMessage || 'Examination could not be found.');
+      }
       examRef.current = examData;
       setExam(examData);
 
@@ -435,6 +452,7 @@ export default function TakeExamPage({ params }) {
       }
       if (sidecarChannelRef.current) {
         supabase.removeChannel(sidecarChannelRef.current);
+        sidecarChannelRef.current = null;
       }
     };
   }, [supabase]);
@@ -526,7 +544,7 @@ export default function TakeExamPage({ params }) {
   };
 
   const handleVisionViolation = async (type, details, evidenceDataUrl = null) => {
-    if (!submissionRef.current || isCompletedRef.current) return;
+    if (!submissionRef.current || isCompletedRef.current || isSubmittingRef.current) return;
     const subId = submissionRef.current.id;
 
     let evidencePayload = null;
@@ -597,7 +615,6 @@ export default function TakeExamPage({ params }) {
 
     setIsStarting(true);
     try {
-      stopPreflightStream();
       const res = await fetch('/api/submissions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -611,6 +628,8 @@ export default function TakeExamPage({ params }) {
       if (!res.ok || !payload.submission) {
         throw new Error(payload.error || 'Unable to start exam session.');
       }
+
+      stopPreflightStream();
 
       const subData = payload.submission;
       try {
@@ -751,6 +770,9 @@ export default function TakeExamPage({ params }) {
       setIsCompleted(true);
     } catch (err) {
       console.error('Submission failed:', err);
+      if (antiCheatRef.current && submissionRef.current?.id) {
+        antiCheatRef.current.start(warningCountRef.current);
+      }
       showAlert(err.message || 'Failed to submit exam. Please verify your connection and try again.', 'Submission Failed', true);
     } finally {
       if (!submitSucceeded) {
@@ -760,10 +782,24 @@ export default function TakeExamPage({ params }) {
     }
   };
 
-  // Render Loading
+  // Render Loading or Error
   if (!exam) {
+    if (examLoadError) {
+      return (
+        <div className="dashboard-container" style={{ textAlign: 'center', padding: '80px 20px', maxWidth: '520px' }}>
+          <div className="glass-card-static" style={{ padding: '36px 28px' }}>
+            <h2 style={{ marginBottom: '8px', color: '#0f172a', fontWeight: 800 }}>Examination Unavailable</h2>
+            <p style={{ color: '#64748b', marginBottom: '22px' }}>{examLoadError}</p>
+            <Link href="/dashboard/student" className="btn btn-primary btn-md">
+              ← Back to Student Portal
+            </Link>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="dashboard-container" style={{ textAlign: 'center', padding: '100px 20px' }}>
+        <div className="spinner" style={{ margin: '0 auto 16px auto' }} />
         <p style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Configuring AI Proctor Environment...</p>
       </div>
     );
@@ -978,6 +1014,10 @@ export default function TakeExamPage({ params }) {
                           <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 700 }}>
                             ⏳ Pending Manual Grade
                           </span>
+                        ) : hasAnswered && Number(q.points_earned) > 0 ? (
+                          <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 700 }}>
+                            ⚠️ Partial (+{q.points_earned}/{q.points} pts)
+                          </span>
                         ) : hasAnswered ? (
                           <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fff1f2', color: '#e11d48', border: '1px solid #fecdd3', fontWeight: 700 }}>
                             ❌ Incorrect (0 pts)
@@ -1152,9 +1192,9 @@ export default function TakeExamPage({ params }) {
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                               {q.test_cases.map((tc, tcIdx) => (
-                                <div key={tcIdx} style={{ padding: '8px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.8rem' }}>
-                                  <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Input:</span> <code style={{ color: '#0284c7' }}>{tc.input}</code></div>
-                                  <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Expected:</span> <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected_output !== undefined ? tc.expected_output : tc.expected}</code></div>
+                                <div key={tcIdx} style={{ padding: '8px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '8px', fontSize: '0.8rem' }}>
+                                  <div style={{ fontFamily: 'monospace', minWidth: 0 }}><span style={{ color: '#64748b' }}>Input:</span> <code style={{ color: '#0284c7', overflowWrap: 'anywhere' }}>{tc.input}</code></div>
+                                  <div style={{ fontFamily: 'monospace', minWidth: 0 }}><span style={{ color: '#64748b' }}>Expected:</span> <code style={{ color: '#059669', fontWeight: 700, overflowWrap: 'anywhere' }}>{tc.expected_output !== undefined ? tc.expected_output : tc.expected}</code></div>
                                 </div>
                               ))}
                             </div>
@@ -1179,7 +1219,12 @@ export default function TakeExamPage({ params }) {
 
     return (
       <div className="dashboard-container" style={{ maxWidth: '780px', margin: '30px auto' }}>
-        <div className="glass-card-static" style={{ padding: '40px' }}>
+        <div style={{ marginBottom: '14px' }}>
+          <Link href="/dashboard/student" className="btn btn-ghost btn-sm" style={{ border: '1px solid #e2e8f0', background: '#ffffff' }}>
+            ← Back to Student Portal
+          </Link>
+        </div>
+        <div className="glass-card-static" style={{ padding: '32px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
             <span className="badge-subject">{exam.subject?.toUpperCase()}</span>
             <span style={{ 
@@ -1404,13 +1449,15 @@ export default function TakeExamPage({ params }) {
       <div style={{
         maxWidth: '1200px',
         margin: '0 auto 20px auto',
-        padding: '16px 24px',
+        padding: '16px 20px',
         background: '#ffffff',
         borderRadius: '16px',
         border: '1px solid #e2e8f0',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '12px',
         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.03)'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -1585,7 +1632,7 @@ export default function TakeExamPage({ params }) {
               )}
 
               {/* Navigation Pagination */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '36px', paddingTop: '24px', borderTop: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '36px', paddingTop: '24px', borderTop: '1px solid #e2e8f0' }}>
                 <button
                   type="button"
                   onClick={() => setCurrentQuestion(q => Math.max(0, q - 1))}
@@ -1635,7 +1682,7 @@ export default function TakeExamPage({ params }) {
                   AI Vision Proctoring Active
                 </span>
               </div>
-              <WebcamProctor onViolation={handleVisionViolation} />
+              <WebcamProctor onViolation={handleVisionViolation} isExamActive={!isCompleted && !isSubmitting} />
             </div>
           )}
 
@@ -1710,7 +1757,7 @@ export default function TakeExamPage({ params }) {
           display: 'flex',
           alignItems: 'center',
           gap: '12px',
-          zIndex: 9999,
+          zIndex: 1000,
           maxWidth: '400px'
         }}>
           <span style={{ fontSize: '1.4rem' }}>⚠️</span>
@@ -1751,6 +1798,7 @@ export default function TakeExamPage({ params }) {
 
       {showSidecarModal && exam?.require_phone_sidecar && (
         <div
+          onClick={() => setShowSidecarModal(false)}
           style={{
             position: 'fixed',
             top: 0, left: 0, right: 0, bottom: 0,
@@ -1762,7 +1810,7 @@ export default function TakeExamPage({ params }) {
             zIndex: 9999
           }}
         >
-          <div className="glass-card-static" style={{ padding: '28px', maxWidth: '380px', width: '90%', textAlign: 'center' }}>
+          <div onClick={(e) => e.stopPropagation()} className="glass-card-static" style={{ padding: '28px', maxWidth: '380px', width: '90%', textAlign: 'center' }}>
             <h3 style={{ margin: '0 0 8px 0', fontSize: '1.15rem', fontWeight: 700 }}>📱 Pair Phone Sidecar</h3>
             <p style={{ fontSize: '0.85rem', color: '#475569', marginBottom: '16px' }}>
               Scan this QR code with your mobile camera to keep the required desk-angle stream active.

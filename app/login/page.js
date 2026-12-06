@@ -48,11 +48,13 @@ export default function Login() {
     <div className="auth-page">
       <div className="auth-container">
         <div className="auth-header">
-          <div className="auth-logo-badge">
-            <span>🛡️</span> ExamGuard Portal
-          </div>
-          <h1>Welcome Back</h1>
-          <p>Enter your credentials to access your exam workspace</p>
+          <Link href="/" style={{ textDecoration: 'none' }}>
+            <div className="auth-logo-badge">
+              <span>🛡️</span> ExamGuard
+            </div>
+          </Link>
+          <h1 className="auth-title">Welcome Back</h1>
+          <p className="auth-subtitle">Enter your credentials to access your exam workspace</p>
         </div>
 
         <div className="auth-card">
@@ -105,7 +107,7 @@ export default function Login() {
             >
               {loading ? (
                 <>
-                  <div className="spinner" style={{ width: '20px', height: '20px', borderWidth: '2px' }}></div>
+                  <span className="spinner" style={{ width: '20px', height: '20px', borderWidth: '2px', display: 'inline-block' }} />
                   <span>Signing In...</span>
                 </>
               ) : (
@@ -115,7 +117,7 @@ export default function Login() {
           </form>
 
           <div className="auth-footer">
-            <span>Don&apos;t have an account?</span>
+            <span>Don&apos;t have an account?{' '}</span>
             <Link href="/signup">Create one now</Link>
           </div>
         </div>

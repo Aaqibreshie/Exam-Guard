@@ -94,6 +94,13 @@ export async function POST(request) {
       }
     }
 
+    if (!authUser?.id && process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+      return NextResponse.json(
+        { error: 'Account could not be located or signed in. Please sign up again or try logging in.' },
+        { status: 400 }
+      );
+    }
+
     // 3. Upsert profile into public.profiles table via admin client only for verified email user
     if (authUser?.id && String(authUser.email || '').trim().toLowerCase() === cleanEmail) {
       await adminSupabase.from('profiles').upsert({

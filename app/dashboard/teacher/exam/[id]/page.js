@@ -311,6 +311,7 @@ export default function TeacherExamDetailPage({ params }) {
   };
 
   const confirmDeleteExam = async () => {
+    if (deleteLoading) return;
     setDeleteLoading(true);
     try {
       const { error } = await supabase
@@ -735,7 +736,7 @@ const handleAddTestCase = () => {
           "starter_code": "function reverseArray(arr) {\n  // Your code here\n  return arr.reverse();\n}",
           "test_cases": [
             { "input": "[1, 2, 3, 4, 5]", "expected": "[5, 4, 3, 2, 1]", "hidden": false },
-            { "input": "['apple', 'banana']", "expected": "['banana', 'apple']", "hidden": false },
+            { "input": "[\"apple\", \"banana\"]", "expected": "[\"banana\", \"apple\"]", "hidden": false },
             { "input": "[]", "expected": "[]", "hidden": true }
           ],
           "points": 5
@@ -745,9 +746,9 @@ const handleAddTestCase = () => {
           "type": "coding",
           "starter_code": "function isPalindrome(str) {\n  const clean = str.toLowerCase().replace(/[^a-z0-9]/g, '');\n  return clean === clean.split('').reverse().join('');\n}",
           "test_cases": [
-            { "input": "'racecar'", "expected": "true", "hidden": false },
-            { "input": "'hello'", "expected": "false", "hidden": false },
-            { "input": "'A man a plan a canal Panama'", "expected": "true", "hidden": true }
+            { "input": "\"racecar\"", "expected": "true", "hidden": false },
+            { "input": "\"hello\"", "expected": "false", "hidden": false },
+            { "input": "\"A man a plan a canal Panama\"", "expected": "true", "hidden": true }
           ],
           "points": 5
         }
@@ -818,7 +819,7 @@ Points: 2`);
 
   return (
     <div className="dashboard-container" style={{ maxWidth: '1120px' }}>
-      <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <Link 
           href="/dashboard/teacher" 
           className="btn btn-ghost" 
@@ -839,9 +840,9 @@ Points: 2`);
           style={{ 
             display: 'flex', alignItems: 'center', gap: '8px', 
             padding: '8px 16px', borderRadius: '8px', 
-            border: '1px solid #e0e7ff', color: '#4f46e5', 
+            border: '1px solid #a7f3d0', color: '#059669', 
             fontWeight: 600, fontSize: '0.9rem',
-            background: '#e0e7ff20', boxShadow: '0 1px 2px rgba(79,70,229,0.05)'
+            background: '#ecfdf5', boxShadow: '0 1px 2px rgba(5, 150, 105, 0.06)'
           }}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
@@ -951,7 +952,8 @@ Points: 2`);
         {/* Integrated Navigation Tabs */}
         <div style={{ 
           display: 'flex', 
-          gap: '32px', 
+          gap: '12px 32px', 
+          flexWrap: 'wrap',
           borderTop: '1px solid #e2e8f0', 
           paddingTop: '24px', 
           marginTop: '32px',
@@ -1043,7 +1045,7 @@ Points: 2`);
                     fontWeight: 700
                   }}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px"}}><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Add Live Coding Problem
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Add Live Coding Problem
                 </button>
                 <button
                   type="button"
@@ -1055,7 +1057,7 @@ Points: 2`);
                   className={`btn btn-sm ${creationMode === 'single' && qType === 'mcq' ? 'btn-primary' : 'btn-ghost'}`}
                   style={{ borderRadius: '8px' }}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px"}}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg> Add MCQ
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg> Add MCQ
                 </button>
                 <button
                   type="button"
@@ -1067,7 +1069,7 @@ Points: 2`);
                   className={`btn btn-sm ${creationMode === 'single' && qType === 'short_answer' ? 'btn-primary' : 'btn-ghost'}`}
                   style={{ borderRadius: '8px' }}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px"}}><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path><path d="m15 5 4 4"></path></svg> Add Short Answer
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path><path d="m15 5 4 4"></path></svg> Add Short Answer
                 </button>
                 <button
                   type="button"
@@ -1078,7 +1080,7 @@ Points: 2`);
                   className={`btn btn-sm ${creationMode === 'bulk' ? 'btn-primary' : 'btn-ghost'}`}
                   style={{ borderRadius: '8px' }}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px"}}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Bulk Import
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Bulk Import
                 </button>
                 <button
                   type="button"
@@ -1087,7 +1089,7 @@ Points: 2`);
                     setCreationMode('bank');
                   }}
                   className={`btn btn-sm ${creationMode === 'bank' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ borderRadius: '8px', background: creationMode === 'bank' ? '#4f46e5' : '#e0e7ff', color: creationMode === 'bank' ? '#ffffff' : '#4338ca', border: creationMode === 'bank' ? 'none' : '1px solid #c7d2fe' }}
+                  style={{ borderRadius: '8px', background: creationMode === 'bank' ? '#059669' : '#f1f5f9', color: creationMode === 'bank' ? '#ffffff' : '#334155', border: creationMode === 'bank' ? '1px solid #059669' : '1px solid #cbd5e1' }}
                 >
                   📂 Import from Bank
                 </button>
@@ -1122,16 +1124,16 @@ Points: 2`);
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Load Sample Format:</span>
                     <button type="button" onClick={() => loadSampleTemplate('coding')} className="btn btn-ghost btn-sm" style={{ padding: '4px 10px', fontSize: '0.8rem', background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0' }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px"}}><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Coding Problems (JSON)
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Coding Problems (JSON)
                     </button>
                     <button type="button" onClick={() => loadSampleTemplate('json')} className="btn btn-ghost btn-sm" style={{ padding: '4px 10px', fontSize: '0.8rem' }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px"}}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg> Standard JSON
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg> Standard JSON
                     </button>
                     <button type="button" onClick={() => loadSampleTemplate('text')} className="btn btn-ghost btn-sm" style={{ padding: '4px 10px', fontSize: '0.8rem' }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px"}}><path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"/></svg> Plain Text / AI Quiz
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"/></svg> Plain Text / AI Quiz
                     </button>
                     <button type="button" onClick={() => loadSampleTemplate('csv')} className="btn btn-ghost btn-sm" style={{ padding: '4px 10px', fontSize: '0.8rem' }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"6px"}}><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg> CSV
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg> CSV
                     </button>
                   </div>
 
@@ -1401,7 +1403,7 @@ Points: 2`);
                               </div>
                             </div>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '10px' }}>
                               <div>
                                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginBottom: '2px' }}>Input Argument(s):</span>
                                 <input
@@ -1432,7 +1434,7 @@ Points: 2`);
                   </div>
                 )}
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '16px', marginTop: '12px' }}>
                   <div className="form-group" style={{ width: '140px', marginBottom: 0 }}>
                     <label htmlFor="points">Points</label>
                     <input 
@@ -1489,54 +1491,56 @@ Points: 2`);
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {questions.map((q, i) => (
-                  <div key={q.id} className="glass-card" style={{ padding: '24px', position: 'relative' }}>
-                    <div style={{ position: 'absolute', top: '20px', right: '20px', display: 'flex', gap: '8px' }}>
-                      <button 
-                        onClick={() => handleEditQuestionClick(q)}
-                        style={{ 
-                          background: '#eff6ff', 
-                          border: '1px solid #bfdbfe', 
-                          color: '#3b82f6', 
-                          cursor: 'pointer', 
-                          width: '32px',
-                          height: '32px',
-                          borderRadius: '8px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          transition: 'all 0.15s ease'
-                        }}
-                        title="Edit question"
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                      </button>
-                      <button 
-                        onClick={() => triggerDeleteQuestion(q.id, q.points)}
-                        style={{ 
-                          background: '#fff1f2', 
-                          border: '1px solid #fecdd3', 
-                          color: '#e11d48', 
-                          cursor: 'pointer', 
-                          width: '32px',
-                          height: '32px',
-                          borderRadius: '8px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          transition: 'all 0.15s ease'
-                        }}
-                        title="Delete question"
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                      </button>
-                    </div>
-                    
-                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '12px' }}>
-                      <span style={{ fontWeight: 700, color: '#059669', fontSize: '0.95rem' }}>Q{i + 1}</span>
-                      <span className="badge-subject" style={{ fontSize: '0.75rem' }}>
-                        {q.question_type?.replace('_', ' ').toUpperCase()}
-                      </span>
-                      <span style={{ color: '#64748b', fontSize: '0.85rem' }}>• {q.points} pt{q.points > 1 ? 's' : ''}</span>
+                  <div key={q.id} className="glass-card" style={{ padding: '24px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
+                      <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 700, color: '#059669', fontSize: '0.95rem' }}>Q{i + 1}</span>
+                        <span className="badge-subject" style={{ fontSize: '0.75rem' }}>
+                          {q.question_type?.replace('_', ' ').toUpperCase()}
+                        </span>
+                        <span style={{ color: '#64748b', fontSize: '0.85rem' }}>• {q.points} pt{q.points > 1 ? 's' : ''}</span>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+                        <button 
+                          onClick={() => handleEditQuestionClick(q)}
+                          style={{ 
+                            background: '#eff6ff', 
+                            border: '1px solid #bfdbfe', 
+                            color: '#3b82f6', 
+                            cursor: 'pointer', 
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '8px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.15s ease'
+                          }}
+                          title="Edit question"
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                        </button>
+                        <button 
+                          onClick={() => triggerDeleteQuestion(q.id, q.points)}
+                          style={{ 
+                            background: '#fff1f2', 
+                            border: '1px solid #fecdd3', 
+                            color: '#e11d48', 
+                            cursor: 'pointer', 
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '8px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.15s ease'
+                          }}
+                          title="Delete question"
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        </button>
+                      </div>
                     </div>
                     
                     <p style={{ margin: '0 0 16px 0', color: '#0f172a', fontSize: '1.05rem', fontWeight: 600, whiteSpace: 'pre-wrap' }}>
@@ -1605,7 +1609,7 @@ Points: 2`);
                               }}>
                                 <span>🧪</span>
                                 <strong>{tc.description || `Test #${tcIdx + 1}`}</strong>
-                                {tc.hidden && <em style={{ color: '#94a3b8' }}>(hidden)</em>}
+                                {tc.hidden && <em style={{ color: '#64748b' }}>(hidden)</em>}
                               </span>
                             ))}
                           </div>
@@ -1710,6 +1714,7 @@ Points: 2`);
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              flexWrap: 'wrap',
               gap: '20px'
             }}>
               <div>
@@ -1818,7 +1823,7 @@ Points: 2`);
                 </div>
 
                 {/* Students Table */}
-                <div style={{ maxHeight: '350px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
+                <div style={{ maxHeight: '350px', overflowY: 'auto', overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
                   {filteredStudents.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
                       No students found matching your criteria.
@@ -1851,6 +1856,7 @@ Points: 2`);
                                 <input
                                   type="checkbox"
                                   checked={isSelected}
+                                  onClick={(e) => e.stopPropagation()}
                                   onChange={() => toggleStudentCandidate(student.id)}
                                   style={{ cursor: 'pointer', width: '16px', height: '16px' }}
                                 />
@@ -1902,7 +1908,7 @@ Points: 2`);
                     <span>Saving Permissions...</span>
                   </>
                 ) : (
-                  <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight:"8px"}}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> Save Candidate Permissions</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> Save Candidate Permissions</span>
                 )}
               </button>
             </div>
@@ -1921,68 +1927,19 @@ Points: 2`);
       />
 
       {/* Delete Exam Confirmation Modal */}
-      {showDeleteModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(15, 23, 42, 0.7)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999
-        }}>
-          <div style={{
-            background: '#ffffff',
-            borderRadius: '16px',
-            padding: '32px',
-            maxWidth: '450px',
-            width: '90%',
-            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-            border: '1px solid #e2e8f0',
-            transition: 'all 0.2s ease-out'
-          }}>
-            <div style={{
-              width: '48px', height: '48px',
-              borderRadius: '50%',
-              background: '#fef2f2',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              marginBottom: '20px'
-            }}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-            </div>
-            
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: '12px' }}>Archive Examination</h3>
-            <p style={{ color: '#475569', fontSize: '0.95rem', lineHeight: '1.5', marginBottom: '24px' }}>
-              Are you sure you want to remove <strong style={{color:'#0f172a'}}>"{exam?.title}"</strong>? 
-              <br/><br/>
-              This will remove the exam from active listings while safely preserving historical student submissions and answer keys in student records.
-            </p>
-            
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
-              <button 
-                onClick={() => setShowDeleteModal(false)}
-                className="btn btn-ghost"
-                style={{ padding: '10px 20px', fontWeight: 600, color: '#475569', background: '#f1f5f9' }}
-                disabled={deleteLoading}
-              >
-                Cancel
-              </button>
-              <button 
-                onClick={confirmDeleteExam}
-                className="btn btn-primary"
-                style={{ padding: '10px 20px', fontWeight: 600, background: '#ef4444', borderColor: '#ef4444', color: 'white' }}
-                disabled={deleteLoading}
-              >
-                {deleteLoading ? 'Archiving...' : 'Yes, Archive Exam'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        isOpen={showDeleteModal}
+        title="Archive Examination"
+        message={`Are you sure you want to remove "${exam?.title || 'this exam'}"? This will remove the exam from active listings while safely preserving historical student submissions and answer keys in student records.`}
+        onConfirm={confirmDeleteExam}
+        onCancel={() => { if (!deleteLoading) setShowDeleteModal(false); }}
+        confirmText={deleteLoading ? 'Archiving...' : 'Yes, Archive Exam'}
+        isDanger={true}
+      />
 
       {showSettingsModal && (
         <div
+          onClick={() => { if (!savingSettings) setShowSettingsModal(false); }}
           style={{
             position: 'fixed',
             top: 0,
@@ -1999,6 +1956,7 @@ Points: 2`);
           }}
         >
           <div
+            onClick={(e) => e.stopPropagation()}
             style={{
               background: '#ffffff',
               borderRadius: '16px',

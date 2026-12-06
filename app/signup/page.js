@@ -269,11 +269,13 @@ export default function Signup() {
     <div className="auth-page">
       <div className="auth-container" style={{ maxWidth: '520px' }}>
         <div className="auth-header">
-          <div className="auth-logo-badge">
-            <span>🛡️</span> {step === 'otp' ? 'Email Verification' : 'Get Started'}
-          </div>
-          <h1>{step === 'otp' ? 'Verify Your Email' : 'Create Your Account'}</h1>
-          <p>
+          <Link href="/" style={{ textDecoration: 'none' }}>
+            <div className="auth-logo-badge">
+              <span>🛡️</span> {step === 'otp' ? 'Email Verification' : 'ExamGuard'}
+            </div>
+          </Link>
+          <h1 className="auth-title">{step === 'otp' ? 'Verify Your Email' : 'Create Your Account'}</h1>
+          <p className="auth-subtitle">
             {step === 'otp' 
               ? 'Enter the 6-digit security code sent to your email to complete registration'
               : 'Join ExamGuard to create or participate in secure examinations'}
@@ -440,7 +442,7 @@ export default function Signup() {
               >
                 {loading ? (
                   <>
-                    <div className="spinner" style={{ width: '20px', height: '20px', borderWidth: '2px' }}></div>
+                    <span className="spinner" style={{ width: '20px', height: '20px', borderWidth: '2px', display: 'inline-block' }} />
                     <span>Sending OTP Verification Code...</span>
                   </>
                 ) : (
@@ -457,13 +459,15 @@ export default function Signup() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                flexWrap: 'wrap',
                 background: '#f8fafc',
                 padding: '10px 14px',
                 borderRadius: '8px',
                 border: '1px solid #e2e8f0',
-                marginBottom: '24px'
+                marginBottom: '24px',
+                gap: '8px',
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, overflow: 'hidden' }}>
                   <span style={{ fontSize: '1rem' }}>✉️</span>
                   <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', textOverflow: 'ellipsis', overflow: 'hidden' }}>
                     {email}
@@ -483,7 +487,8 @@ export default function Signup() {
                     fontSize: '0.8rem',
                     fontWeight: 700,
                     cursor: 'pointer',
-                    textDecoration: 'underline'
+                    textDecoration: 'underline',
+                    flexShrink: 0,
                   }}
                 >
                   Change Email
@@ -517,9 +522,11 @@ export default function Signup() {
                         onChange={(e) => handleOtpChange(idx, e.target.value)}
                         onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                         style={{
-                          width: '48px',
-                          height: '56px',
-                          fontSize: '1.4rem',
+                          flex: '1 1 0',
+                          minWidth: '34px',
+                          maxWidth: '48px',
+                          height: '52px',
+                          fontSize: '1.3rem',
                           fontWeight: 800,
                           textAlign: 'center',
                           borderRadius: '10px',
@@ -543,7 +550,7 @@ export default function Signup() {
                 >
                   {loading ? (
                     <>
-                      <div className="spinner" style={{ width: '20px', height: '20px', borderWidth: '2px' }}></div>
+                      <span className="spinner" style={{ width: '20px', height: '20px', borderWidth: '2px', display: 'inline-block' }} />
                       <span>Verifying Code...</span>
                     </>
                   ) : (
@@ -596,7 +603,7 @@ export default function Signup() {
           )}
 
           <div className="auth-footer">
-            <span>Already have an account?</span>
+            <span>Already have an account?{' '}</span>
             <Link href="/login">Sign in here</Link>
           </div>
         </div>

@@ -59,20 +59,19 @@ export default function Navbar({ user }) {
         </Link>
       </div>
       
-            <nav className="navbar-links" style={{ display: 'flex', gap: '8px' }}>
+            <nav className="navbar-links">
         {links.map((link) => {
           const isActive = pathname === link.path;
           return (
             <Link 
               key={link.path} 
               href={link.path}
+              className={`navbar-link-item ${isActive ? 'active' : ''}`}
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 gap: '8px',
-                padding: '8px 14px',
                 borderRadius: '8px',
-                fontSize: '0.95rem',
                 fontWeight: isActive ? 600 : 500,
                 color: isActive ? '#059669' : '#64748b',
                 background: isActive ? '#ecfdf5' : 'transparent',
@@ -132,8 +131,8 @@ export default function Navbar({ user }) {
             }}>
               {user?.full_name?.charAt(0).toUpperCase() || 'U'}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-              <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', lineHeight: '1.2' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
+              <span className="user-name" style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', lineHeight: '1.2' }}>
                 {user?.full_name || 'User'}
               </span>
               <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.05em' }}>

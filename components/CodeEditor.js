@@ -147,7 +147,7 @@ export default function CodeEditor({
             >
               {isRunning ? (
                 <>
-                  <div className="spinner" style={{ width: '14px', height: '14px', borderWidth: '2px' }}></div>
+                  <span className="spinner" style={{ width: '14px', height: '14px', borderWidth: '2px', display: 'inline-block' }} />
                   <span>Running...</span>
                 </>
               ) : (
@@ -202,6 +202,8 @@ export default function CodeEditor({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
             marginBottom: '12px',
             borderBottom: '1px solid #1e293b',
             paddingBottom: '8px'
@@ -213,7 +215,7 @@ export default function CodeEditor({
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: activeTab === 'tests' ? '#10b981' : '#64748b',
+                  color: activeTab === 'tests' ? '#10b981' : '#94a3b8',
                   fontWeight: activeTab === 'tests' ? 700 : 500,
                   fontSize: '0.8rem',
                   cursor: 'pointer',
@@ -229,7 +231,7 @@ export default function CodeEditor({
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: activeTab === 'console' ? '#10b981' : '#64748b',
+                  color: activeTab === 'console' ? '#10b981' : '#94a3b8',
                   fontWeight: activeTab === 'console' ? 700 : 500,
                   fontSize: '0.8rem',
                   cursor: 'pointer',
@@ -295,16 +297,16 @@ export default function CodeEditor({
                       }}>
                         {r.input && (
                           <div>
-                            <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem' }}>Input:</span>
+                            <span style={{ color: '#94a3b8', display: 'block', fontSize: '0.7rem' }}>Input:</span>
                             <code style={{ color: '#38bdf8' }}>{r.input}</code>
                           </div>
                         )}
                         <div>
-                          <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem' }}>Expected:</span>
+                          <span style={{ color: '#94a3b8', display: 'block', fontSize: '0.7rem' }}>Expected:</span>
                           <code style={{ color: '#10b981' }}>{r.expected}</code>
                         </div>
                         <div>
-                          <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem' }}>Actual:</span>
+                          <span style={{ color: '#94a3b8', display: 'block', fontSize: '0.7rem' }}>Actual:</span>
                           <code style={{ color: r.passed ? '#10b981' : '#ef4444' }}>
                             {r.error ? `Error: ${r.error}` : r.actual}
                           </code>
@@ -335,7 +337,7 @@ export default function CodeEditor({
                   ))}
                 </div>
               ) : (
-                <div style={{ color: '#64748b', fontStyle: 'italic' }}>
+                <div style={{ color: '#94a3b8', fontStyle: 'italic' }}>
                   No console output generated.
                 </div>
               )}

@@ -98,14 +98,22 @@ export default function TeacherProfilePage() {
 
   if (loading) {
     return (
-      <div className="dashboard-container" style={{ display: 'flex', justifyContent: 'center', paddingTop: '100px' }}>
-        <div className="spinner"></div>
+      <div className="dashboard-container" style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 16px' }}>
+        <div className="dashboard-header">
+          <div>
+            <h1 className="dashboard-title">Instructor Profile</h1>
+            <p className="dashboard-subtitle">Manage your educator account settings and credentials</p>
+          </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '60px' }}>
+          <div className="spinner"></div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="dashboard-page" style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 16px' }}>
+    <div className="dashboard-container" style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 16px' }}>
       <div className="dashboard-header">
         <div>
           <h1 className="dashboard-title">Instructor Profile</h1>

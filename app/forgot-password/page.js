@@ -50,7 +50,7 @@ export default function ForgotPasswordPage() {
 
         <div className="glass-card-static auth-card">
           {error && <div className="error-message">⚠️ {error}</div>}
-          {message && <div className="success-message" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', padding: '12px', borderRadius: '8px', border: '1px solid #10b981', marginBottom: '20px', fontSize: '0.9rem' }}>✅ {message}</div>}
+          {message && <div className="success-message" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#047857', padding: '12px', borderRadius: '8px', border: '1px solid #10b981', marginBottom: '20px', fontSize: '0.9rem', fontWeight: 600 }}>✅ {message}</div>}
 
           <form onSubmit={handleReset} className="auth-form">
             <div className="form-group">
@@ -69,7 +69,7 @@ export default function ForgotPasswordPage() {
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
               {loading ? (
                 <>
-                  <div className="spinner" style={{ width: '16px', height: '16px' }} />
+                  <span className="spinner" style={{ width: '16px', height: '16px', display: 'inline-block' }} />
                   Sending...
                 </>
               ) : (

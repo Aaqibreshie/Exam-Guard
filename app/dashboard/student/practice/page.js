@@ -147,7 +147,7 @@ export default function PracticeArenaPage() {
       ) : error ? (
         <p style={{ color: 'red' }}>{error}</p>
       ) : (
-        <div className="glass-card-static" style={{ padding: '0', overflow: 'hidden' }}>
+        <div className="glass-card-static" style={{ padding: '0', overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
@@ -207,7 +207,7 @@ export default function PracticeArenaPage() {
       )}
       
       <style dangerouslySetInnerHTML={{__html: `
-        .hover-underline:hover { text-decoration: underline !important; color: #4f46e5 !important; }
+        .hover-underline:hover { text-decoration: underline !important; color: #059669 !important; }
         tr:hover { background-color: #f8fafc; }
       `}} />
     </div>

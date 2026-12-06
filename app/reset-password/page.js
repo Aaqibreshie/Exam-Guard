@@ -82,7 +82,7 @@ export default function ResetPasswordPage() {
         <div className="glass-card-static auth-card">
           {error && <div className="error-message">⚠️ {error}</div>}
           {success && (
-            <div className="success-message" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', padding: '12px', borderRadius: '8px', border: '1px solid #10b981', marginBottom: '20px', fontSize: '0.9rem' }}>
+            <div className="success-message" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#047857', padding: '12px', borderRadius: '8px', border: '1px solid #10b981', marginBottom: '20px', fontSize: '0.9rem', fontWeight: 600 }}>
               ✅ Password updated successfully! Redirecting...
             </div>
           )}
@@ -120,7 +120,7 @@ export default function ResetPasswordPage() {
               <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
                 {loading ? (
                   <>
-                    <div className="spinner" style={{ width: '16px', height: '16px' }} />
+                    <span className="spinner" style={{ width: '16px', height: '16px', display: 'inline-block' }} />
                     Updating...
                   </>
                 ) : (
@@ -129,6 +129,10 @@ export default function ResetPasswordPage() {
               </button>
             </form>
           )}
+        </div>
+
+        <div className="auth-footer">
+          Back to <Link href="/login" className="auth-link">Sign in</Link>
         </div>
       </div>
     </div>

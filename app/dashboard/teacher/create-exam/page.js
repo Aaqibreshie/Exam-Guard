@@ -382,15 +382,15 @@ export default function CreateExamPage() {
             style={{ marginTop: '16px', padding: '16px', fontSize: '1.05rem', fontWeight: 700, borderRadius: '12px', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.3)' }}
           >
             {loading ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px' }}>
-                <div className="spinner" style={{ width: '20px', height: '20px', borderWidth: '2px' }}></div>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '12px' }}>
+                <span className="spinner" style={{ width: '20px', height: '20px', borderWidth: '2px', display: 'inline-block' }} />
                 <span>Creating Exam...</span>
-              </div>
+              </span>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '12px' }}>
                 <span>Proceed to Add Questions</span>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-              </div>
+              </span>
             )}
           </button>
         </form>

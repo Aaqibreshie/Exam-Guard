@@ -133,21 +133,24 @@ export default function PracticeIDEPage({ params }) {
   if (!question) return <div style={{ padding: '40px' }}>Question not found.</div>;
 
   return (
-    <div style={{ height: 'calc(100vh - 70px)', display: 'flex', flexDirection: 'column', background: '#0f172a' }}>
+    <div style={{ minHeight: 'calc(100vh - 70px)', display: 'flex', flexDirection: 'column', background: '#0f172a', flex: 1 }}>
       
       {/* Header */}
-      <div style={{ padding: '12px 24px', background: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-          <Link href="/dashboard/student/practice" style={{ color: '#94a3b8', textDecoration: 'none', display: 'flex', alignItems: 'center' }} className="hover-text-white">
-            <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg><span>Back to Problems</span></div>
+      <div style={{ padding: '12px 20px', background: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <Link href="/dashboard/student/practice" style={{ color: '#94a3b8', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }} className="hover-text-white">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            <span>Back to Problems</span>
           </Link>
           <span style={{ color: '#cbd5e1', fontWeight: 600 }}>{question.subject || 'General'}</span>
           <span style={{ 
             background: question.difficulty?.toLowerCase() === 'easy' ? '#166534' : (question.difficulty?.toLowerCase() === 'hard' ? '#991b1b' : '#92400e'),
             color: question.difficulty?.toLowerCase() === 'easy' ? '#dcfce7' : (question.difficulty?.toLowerCase() === 'hard' ? '#fee2e2' : '#fef3c7'),
-            padding: '2px 8px', borderRadius: '12px', fontSize: '0.8rem', fontWeight: 700 
+            padding: '2px 8px', borderRadius: '12px', fontSize: '0.8rem', fontWeight: 700,
+            display: 'inline-flex', alignItems: 'center', gap: '4px',
           }}>
-            <div style={{display:'flex',alignItems:'center',gap:'4px'}}><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg><span>{question.difficulty || 'Medium'}</span></div>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            <span>{question.difficulty || 'Medium'}</span>
           </span>
         </div>
         <div>
@@ -166,10 +169,19 @@ export default function PracticeIDEPage({ params }) {
       </div>
 
       {/* Split Pane Container */}
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <div className="practice-split-layout">
         
         {/* Left Pane: Description */}
-        <div style={{ flex: '1', background: '#ffffff', padding: '40px 32px', overflowY: 'auto', borderRight: (question.question_type === 'coding' || question.question_type === 'project') ? '1px solid #e2e8f0' : 'none', display: 'flex', justifyContent: (question.question_type === 'coding' || question.question_type === 'project') ? 'flex-start' : 'center' }}>
+        <div
+          className="practice-pane-left"
+          style={{
+            flex: (question.question_type === 'coding' || question.question_type === 'project') ? '0 0 auto' : 1,
+            width: (question.question_type === 'coding' || question.question_type === 'project') ? undefined : '100%',
+            borderRight: (question.question_type === 'coding' || question.question_type === 'project') ? undefined : 'none',
+            display: 'flex',
+            justifyContent: (question.question_type === 'coding' || question.question_type === 'project') ? 'flex-start' : 'center',
+          }}
+        >
           <div style={{ width: '100%', maxWidth: (question.question_type === 'coding' || question.question_type === 'project') ? '100%' : '800px' }}>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '24px', color: '#0f172a' }}>
             {question.question}
@@ -186,12 +198,12 @@ export default function PracticeIDEPage({ params }) {
                       onClick={() => setCode(opt)}
                       style={{ 
                         padding: '16px', 
-                        background: isSelected ? '#eff6ff' : '#f8fafc', 
-                        border: `2px solid ${isSelected ? '#3b82f6' : '#e2e8f0'}`, 
+                        background: isSelected ? '#ecfdf5' : '#f8fafc', 
+                        border: `2px solid ${isSelected ? '#059669' : '#e2e8f0'}`, 
                         borderRadius: '12px', 
                         cursor: 'pointer',
                         transition: 'all 0.2s',
-                        boxShadow: isSelected ? '0 4px 12px rgba(59,130,246,0.15)' : 'none',
+                        boxShadow: isSelected ? '0 4px 12px rgba(5,150,105,0.12)' : 'none',
                         display: 'flex',
                         alignItems: 'center'
                       }}
@@ -199,12 +211,12 @@ export default function PracticeIDEPage({ params }) {
                       <span style={{ 
                         display: 'flex', justifyContent: 'center', alignItems: 'center',
                         width: '28px', height: '28px', borderRadius: '50%', 
-                        background: isSelected ? '#3b82f6' : '#cbd5e1', 
-                        color: '#fff', fontWeight: 700, marginRight: '16px' 
+                        background: isSelected ? '#059669' : '#cbd5e1', 
+                        color: '#fff', fontWeight: 700, marginRight: '16px', flexShrink: 0,
                       }}>
                         {String.fromCharCode(65 + i)}
                       </span>
-                      <span style={{ fontSize: '1.05rem', color: isSelected ? '#1e3a8a' : '#334155', fontWeight: isSelected ? 600 : 400 }}>
+                      <span style={{ fontSize: '1.05rem', color: isSelected ? '#065f46' : '#334155', fontWeight: isSelected ? 600 : 400 }}>
                         {opt}
                       </span>
                     </li>
@@ -238,8 +250,16 @@ export default function PracticeIDEPage({ params }) {
               color: feedback.type === 'success' ? '#166534' : (feedback.type === 'error' ? '#991b1b' : '#334155'),
               border: `1px solid ${feedback.type === 'success' ? '#bbf7d0' : (feedback.type === 'error' ? '#fecaca' : '#cbd5e1')}`
             }}>
-              <h4 style={{ margin: '0 0 8px 0', fontWeight: 700, fontSize: '1.1rem', display: 'flex', justifyContent: 'space-between' }}>
-                <span>{feedback.type === 'success' ? <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Success!</span></div> : (feedback.type === 'error' ? <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg><span>Wrong Answer</span></div> : <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Running...</span></div>)}</span>
+              <h4 style={{ margin: '0 0 8px 0', fontWeight: 700, fontSize: '1.1rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  {feedback.type === 'success' ? (
+                    <><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Success!</span></>
+                  ) : feedback.type === 'error' ? (
+                    <><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg><span>Wrong Answer</span></>
+                  ) : (
+                    <><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Running...</span></>
+                  )}
+                </span>
                 {typeof feedback.runtime === 'number' && (
                   <span style={{ fontSize: '0.85rem', background: '#ecfdf5', color: '#059669', padding: '4px 10px', borderRadius: '16px', border: '1px solid #a7f3d0' }}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '4px'}}><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Runtime: {feedback.runtime}ms
@@ -283,7 +303,7 @@ export default function PracticeIDEPage({ params }) {
 
       <style dangerouslySetInnerHTML={{__html: `
         .hover-text-white:hover { color: #ffffff !important; }
-        .mcq-option:hover { border-color: #93c5fd !important; background-color: #f0f9ff !important; transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+        .mcq-option:hover { border-color: #6ee7b7 !important; background-color: #f0fdf4 !important; transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
       `}} />
     </div>
   );

@@ -114,7 +114,7 @@ export default function BankImportModal({ examId, examSubject, nextOrderIndex = 
                   padding: '16px', 
                   background: '#ffffff', 
                   borderRadius: '12px', 
-                  border: isSelected ? '2px solid #4f46e5' : '1px solid #e2e8f0',
+                  border: isSelected ? '2px solid #059669' : '1px solid #e2e8f0',
                   cursor: 'pointer',
                   display: 'flex',
                   gap: '12px'

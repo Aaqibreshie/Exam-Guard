@@ -534,7 +534,7 @@ export default function MockTestPage() {
 
                   {/* Short Answer Breakdown */}
                   {q.question_type === 'short_answer' && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '0.85rem', marginBottom: '12px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '12px', fontSize: '0.85rem', marginBottom: '12px' }}>
                       <div style={{ padding: '12px', borderRadius: '8px', background: q.is_correct ? '#ecfdf5' : '#fff1f2', border: `1px solid ${q.is_correct ? '#a7f3d0' : '#fecdd3'}` }}>
                         <span style={{ fontSize: '0.7rem', fontWeight: 700, color: q.is_correct ? '#059669' : '#e11d48', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>
                           Your Submitted Answer
@@ -597,7 +597,7 @@ export default function MockTestPage() {
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                             {q.test_cases.map((tc, tcIdx) => (
-                              <div key={tcIdx} style={{ padding: '8px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.8rem' }}>
+                              <div key={tcIdx} style={{ padding: '8px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '8px', fontSize: '0.8rem', overflowWrap: 'anywhere' }}>
                                 <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Input:</span> <code style={{ color: '#0284c7' }}>{tc.input}</code></div>
                                 <div style={{ fontFamily: 'monospace' }}><span style={{ color: '#64748b' }}>Expected:</span> <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected_output !== undefined ? tc.expected_output : tc.expected}</code></div>
                               </div>
@@ -621,7 +621,7 @@ export default function MockTestPage() {
         </div>
 
         {/* Footer Actions */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', marginBottom: '50px' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '14px', marginBottom: '50px' }}>
           <button
             type="button"
             onClick={() => {
@@ -661,11 +661,13 @@ export default function MockTestPage() {
       <div className="dashboard-container" style={{ maxWidth: '1100px', margin: '20px auto' }}>
         {/* Active Test Header Bar */}
         <div className="glass-card-static" style={{
-          padding: '16px 24px',
+          padding: '16px 20px',
           marginBottom: '20px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '12px',
           position: 'sticky',
           top: '20px',
           zIndex: 50,
@@ -685,7 +687,7 @@ export default function MockTestPage() {
             </h2>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
             {/* Countdown Clock */}
             <div style={{
               display: 'flex',
@@ -856,7 +858,7 @@ export default function MockTestPage() {
                 )}
 
                 {/* Bottom Navigation */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '30px', paddingTop: '20px', borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '30px', paddingTop: '20px', borderTop: '1px solid #e2e8f0' }}>
                   <button
                     type="button"
                     onClick={() => setCurrentQIndex(idx => Math.max(0, idx - 1))}
@@ -1040,7 +1042,7 @@ export default function MockTestPage() {
             <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '8px' }}>
               2. Difficulty Level
             </label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: '8px' }}>
               {[
                 { id: 'beginner', label: '🟢 Beginner' },
                 { id: 'intermediate', label: '🟡 Medium' },
@@ -1072,7 +1074,7 @@ export default function MockTestPage() {
             <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '8px' }}>
               3. Assessment Structure
             </label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(95px, 1fr))', gap: '8px' }}>
               {[
                 { id: 'balanced', label: '⚖️ Mixed' },
                 { id: 'coding', label: '💻 Coding Only' },
@@ -1245,10 +1247,10 @@ export default function MockTestPage() {
           style={{ width: '100%', padding: '16px', fontSize: '1.05rem', background: '#059669' }}
         >
           {isGenerating ? (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
-              <div className="spinner" style={{ width: '20px', height: '20px' }} />
+            <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
+              <span className="spinner" style={{ width: '20px', height: '20px', display: 'inline-block' }} />
               <span>Synthesizing Custom AI Assessment...</span>
-            </div>
+            </span>
           ) : (
             '🚀 Generate & Start AI Mock Test'
           )}

@@ -126,7 +126,7 @@ export default function ActivityHeatmap({ activityData = [] }) {
              <div style={{ fontSize: '1.4rem', fontWeight: 900, background: 'linear-gradient(to right, #fbbf24, #f59e0b)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <span style={{ fontSize: '1.1rem', WebkitTextFillColor: 'initial' }}>🔥</span> {currentStreak}
              </div>
-             <div style={{ fontSize: '0.65rem', color: '#64748b', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginTop: '2px' }}>Day Streak</div>
+             <div style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginTop: '2px' }}>Day Streak</div>
           </div>
 
           <div style={{ width: '1px', height: '36px', background: 'rgba(255,255,255,0.1)' }}></div>
@@ -135,7 +135,7 @@ export default function ActivityHeatmap({ activityData = [] }) {
             <div style={{ fontSize: '1.4rem', fontWeight: 900, background: 'linear-gradient(to right, #a78bfa, #c084fc)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
               LVL {level}
             </div>
-            <div style={{ fontSize: '0.65rem', color: '#64748b', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginTop: '2px' }}>{totalXP} XP Total</div>
+            <div style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 700, marginTop: '2px' }}>{totalXP} XP Total</div>
           </div>
 
         </div>

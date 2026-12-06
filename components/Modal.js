@@ -1,6 +1,19 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect } from 'react';
 
 export function ConfirmModal({ isOpen, title, message, onConfirm, onCancel, confirmText = "Confirm", cancelText = "Cancel", isDanger = false, isLoading = false }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !isLoading) {
+        onCancel?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isLoading, onCancel]);
+
   if (!isOpen) return null;
 
   return (
@@ -16,18 +29,22 @@ export function ConfirmModal({ isOpen, title, message, onConfirm, onCancel, conf
     }} onClick={(e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (!isLoading) onCancel?.();
     }}>
-      <div style={{
-        background: '#ffffff',
-        borderRadius: '16px',
-        padding: '32px',
-        maxWidth: '450px',
-        width: '90%',
-        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-        border: '1px solid #e2e8f0',
-        transform: 'translateY(0)',
-        animation: 'modalSlideIn 0.2s ease-out forwards'
-      }}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: '#ffffff',
+          borderRadius: '16px',
+          padding: '32px',
+          maxWidth: '450px',
+          width: '90%',
+          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+          border: '1px solid #e2e8f0',
+          transform: 'translateY(0)',
+          animation: 'modalSlideIn 0.2s ease-out forwards'
+        }}
+      >
         <div style={{
           width: '48px', height: '48px',
           borderRadius: '50%',
@@ -71,6 +88,17 @@ export function ConfirmModal({ isOpen, title, message, onConfirm, onCancel, conf
 }
 
 export function AlertModal({ isOpen, title, message, onClose, buttonText = "OK", isError = false }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
@@ -86,18 +114,22 @@ export function AlertModal({ isOpen, title, message, onClose, buttonText = "OK",
     }} onClick={(e) => {
       e.preventDefault();
       e.stopPropagation();
+      onClose?.();
     }}>
-      <div style={{
-        background: '#ffffff',
-        borderRadius: '16px',
-        padding: '32px',
-        maxWidth: '450px',
-        width: '90%',
-        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-        border: '1px solid #e2e8f0',
-        transform: 'translateY(0)',
-        animation: 'modalSlideIn 0.2s ease-out forwards'
-      }}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: '#ffffff',
+          borderRadius: '16px',
+          padding: '32px',
+          maxWidth: '450px',
+          width: '90%',
+          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+          border: '1px solid #e2e8f0',
+          transform: 'translateY(0)',
+          animation: 'modalSlideIn 0.2s ease-out forwards'
+        }}
+      >
         <div style={{
           width: '48px', height: '48px',
           borderRadius: '50%',

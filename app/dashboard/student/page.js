@@ -15,7 +15,7 @@ export default async function StudentDashboard() {
       .single(),
     supabase
       .from('exams')
-      .select('*')
+      .select('*, questions(question_type)')
       .eq('is_published', true)
       .order('created_at', { ascending: false }),
     supabase
@@ -76,7 +76,8 @@ export default async function StudentDashboard() {
               color: '#0284c7',
               borderColor: '#bae6fd'
             }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '6px'}}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Track: {subjectDisplay}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>Track: {subjectDisplay}</span>
             </span>
             <span style={{
               fontSize: '0.8rem',
@@ -85,15 +86,20 @@ export default async function StudentDashboard() {
               background: '#f8fafc',
               color: '#475569',
               border: '1px solid #e2e8f0',
-              fontWeight: 600
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
             }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '6px'}}><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>{userBatch}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+              <span>{userBatch}</span>
             </span>
           </div>
           <p className="dashboard-subtitle">Select an assigned exam paper to begin your monitored evaluation session</p>
         </div>
         <Link href="/dashboard/student/results" className="btn btn-ghost btn-sm">
-          <div style={{display:'flex', alignItems:'center', gap:'8px'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-4"/></svg><span>View All My Results →</span></div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-4"/></svg>
+          <span>View All My Results →</span>
         </Link>
       </div>
 

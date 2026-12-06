@@ -71,9 +71,47 @@ export async function POST(request) {
       });
 
       if (signUpError) {
+        const msgLower = String(signUpError.message || '').toLowerCase();
         console.warn('Supabase auth note:', signUpError.message);
-        if (signUpError.message?.toLowerCase().includes('rate limit')) {
+        if (msgLower.includes('already registered') || msgLower.includes('already exists')) {
+          let isAlreadyConfirmed = false;
+          if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+            try {
+              const { getAdminClient } = await import('@/lib/server-auth');
+              const adminSupabase = getAdminClient();
+              for (let page = 1; page <= 10; page++) {
+                const { data: listData } = await adminSupabase.auth.admin.listUsers({ page, perPage: 200 });
+                const users = listData?.users || [];
+                const found = users.find((u) => u.email?.toLowerCase() === cleanEmail);
+                if (found) {
+                  isAlreadyConfirmed = Boolean(found.email_confirmed_at);
+                  break;
+                }
+                if (users.length < 200) break;
+              }
+            } catch (_) {}
+          }
+          if (isAlreadyConfirmed) {
+            return NextResponse.json(
+              { error: 'An account with this email already exists. Please sign in instead.' },
+              { status: 409 }
+            );
+          }
+          // Unconfirmed user retrying or clicking Resend OTP: trigger native resend when available
+          try {
+            const { error: resendErr } = await supabase.auth.resend({
+              type: 'signup',
+              email: cleanEmail,
+            });
+            if (!resendErr) supabaseSent = true;
+          } catch (_) {}
+        } else if (msgLower.includes('rate limit')) {
           rateLimitMessage = 'Supabase email rate limit exceeded.';
+        } else if (!smtpResult.success) {
+          return NextResponse.json(
+            { error: signUpError.message || 'Unable to initiate account registration.' },
+            { status: 400 }
+          );
         }
       } else {
         supabaseSent = true;
@@ -82,9 +120,12 @@ export async function POST(request) {
       console.warn('Supabase signup dispatch notice:', sbErr.message);
     }
 
-    // If neither method could deliver and rate limit is reached
+    // If neither SMTP nor Supabase could dispatch and signup hit rate limit, report clearly
     if (!smtpResult.success && !supabaseSent && rateLimitMessage) {
-      console.warn(`[OTP Warning] Supabase rate limit was hit and no custom SMTP is configured in .env.local.`);
+      return NextResponse.json(
+        { error: 'Email delivery rate limit reached. Please wait a moment and try again.' },
+        { status: 429 }
+      );
     }
 
     // Respond without ever exposing the OTP on screen

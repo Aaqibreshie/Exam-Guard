@@ -30,7 +30,7 @@ export default function DashboardFooter() {
     <>
       <footer style={{
         marginTop: 'auto',
-        padding: '32px 40px',
+        padding: '28px 24px',
         background: 'transparent',
         borderTop: '1px solid #e2e8f0',
         color: '#64748b',
@@ -104,13 +104,15 @@ export default function DashboardFooter() {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '12px',
           paddingTop: '16px',
           borderTop: '1px dashed #e2e8f0'
         }}>
           <div>&copy; {currentYear} ExamGuard Inc. All rights reserved.</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', boxShadow: '0 0 8px rgba(16, 185, 129, 0.6)' }}></span>
-            <span style={{ fontWeight: 600, color: '#10b981', fontSize: '0.8rem' }}>All Systems Operational</span>
+            <span style={{ fontWeight: 600, color: '#047857', fontSize: '0.8rem' }}>All Systems Operational</span>
           </div>
         </div>
       </footer>

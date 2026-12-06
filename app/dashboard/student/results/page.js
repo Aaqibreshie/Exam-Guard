@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import { getSubjectStyling } from '@/lib/subject-helpers';
 
 export default function StudentResults() {
   const [supabase] = useState(() => createClient());
@@ -11,6 +12,31 @@ export default function StudentResults() {
   const [expandedSubId, setExpandedSubId] = useState(null);
   const [breakdownData, setBreakdownData] = useState({}); // subId -> questions array
   const [loadingBreakdown, setLoadingBreakdown] = useState({});
+
+  const toggleBreakdown = useCallback(async (subId, examId) => {
+    setExpandedSubId((prev) => {
+      if (prev === subId) return null;
+      return subId;
+    });
+
+    if (!breakdownData[subId]) {
+      setLoadingBreakdown(prev => ({ ...prev, [subId]: true }));
+      try {
+        const res = await fetch(`/api/student/review?submission_id=${subId}&exam_id=${examId}`);
+        const json = await res.json();
+        if (json.success && Array.isArray(json.breakdown)) {
+          setBreakdownData(prev => ({ ...prev, [subId]: json.breakdown }));
+        } else {
+          setBreakdownData(prev => ({ ...prev, [subId]: [] }));
+        }
+      } catch (err) {
+        console.error('Error fetching breakdown:', err);
+        setBreakdownData(prev => ({ ...prev, [subId]: [] }));
+      } finally {
+        setLoadingBreakdown(prev => ({ ...prev, [subId]: false }));
+      }
+    }
+  }, [breakdownData]);
 
   useEffect(() => {
     let active = true;
@@ -36,7 +62,19 @@ export default function StudentResults() {
           .order('submitted_at', { ascending: false });
 
         if (error) throw error;
-        if (active) setResults(submissions || []);
+        if (active) {
+          const list = submissions || [];
+          setResults(list);
+          try {
+            const targetExamId = new URLSearchParams(window.location.search).get('exam');
+            if (targetExamId) {
+              const matched = list.find((s) => s.exam_id === targetExamId);
+              if (matched) {
+                toggleBreakdown(matched.id, matched.exam_id);
+              }
+            }
+          } catch (_) {}
+        }
       } catch (err) {
         console.error('Error loading results:', err);
       } finally {
@@ -47,34 +85,8 @@ export default function StudentResults() {
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase]);
-
-  const toggleBreakdown = async (subId, examId) => {
-    if (expandedSubId === subId) {
-      setExpandedSubId(null);
-      return;
-    }
-
-    setExpandedSubId(subId);
-
-    if (!breakdownData[subId]) {
-      setLoadingBreakdown(prev => ({ ...prev, [subId]: true }));
-      try {
-        const res = await fetch(`/api/student/review?submission_id=${subId}&exam_id=${examId}`);
-        const json = await res.json();
-        if (json.success && Array.isArray(json.breakdown)) {
-          setBreakdownData(prev => ({ ...prev, [subId]: json.breakdown }));
-        } else {
-          setBreakdownData(prev => ({ ...prev, [subId]: [] }));
-        }
-      } catch (err) {
-        console.error('Error fetching breakdown:', err);
-        setBreakdownData(prev => ({ ...prev, [subId]: [] }));
-      } finally {
-        setLoadingBreakdown(prev => ({ ...prev, [subId]: false }));
-      }
-    }
-  };
 
   if (loading) {
     return (
@@ -147,8 +159,9 @@ export default function StudentResults() {
             const isExpanded = expandedSubId === result.id;
             const breakdown = breakdownData[result.id] || [];
             const isLoadingDetails = loadingBreakdown[result.id];
-            const examTitle = result.exams?.title || 'Evaluated Examination Paper';
-            const examSubject = (result.exams?.subject || 'TEST').toUpperCase();
+            const rawTitle = result.exams?.title || 'Evaluated Examination Paper';
+            const examTitle = rawTitle.replace(/^\[(Coding Practical|Hybrid Assessment|Theory MCQ)\]\s*/i, '');
+            const subStyle = getSubjectStyling(result.exams?.subject);
 
             return (
               <div
@@ -165,8 +178,8 @@ export default function StudentResults() {
                 {/* Main Row */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
                   <div style={{ flex: 1, minWidth: '240px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                      <span className="badge-subject">{examSubject}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                      <span className="badge-subject" style={{ background: subStyle.bg, color: subStyle.color, borderColor: subStyle.border }}>{subStyle.label}</span>
                       <span className={`badge-status ${isExpelled ? 'badge-draft' : 'badge-published'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px',
                         background: isExpelled ? '#fff1f2' : '#ecfdf5',
                         color: isExpelled ? '#e11d48' : '#059669',
@@ -204,7 +217,17 @@ export default function StudentResults() {
                       className={`btn ${isExpanded ? 'btn-primary' : 'btn-ghost'} btn-sm`}
                       style={{ fontSize: '0.8rem', padding: '8px 14px' }}
                     >
-                      {isExpanded ? <div style={{display:'flex',alignItems:'center',gap:'6px'}}><span>Hide Review</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg></div> : <div style={{display:'flex',alignItems:'center',gap:'6px'}}><span>Inspect Review</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></div>}
+                      {isExpanded ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <span>Hide Review</span>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                        </span>
+                      ) : (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <span>Inspect Review</span>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </span>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -229,9 +252,9 @@ export default function StudentResults() {
                     ) : breakdown.length === 0 ? (
                       <div style={{ padding: '16px 20px', background: '#f8fafc', borderRadius: '10px', color: '#64748b', fontSize: '0.875rem', border: '1px dashed #cbd5e1', textAlign: 'center' }}>
                         {isExpelled ? (
-                          <span><div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:'6px'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span>This exam session was terminated early or was created with 0 questions.</span></div></span>
+                          <span style={{display:'inline-flex',alignItems:'center',justifyContent:'center',gap:'6px'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span>This exam session was terminated early or was created with 0 questions.</span></span>
                         ) : (
-                          <span><div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:'6px'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg><span>No question items were configured for this exam paper by the instructor.</span></div></span>
+                          <span style={{display:'inline-flex',alignItems:'center',justifyContent:'center',gap:'6px'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg><span>No question items were configured for this exam paper by the instructor.</span></span>
                         )}
                       </div>
                     ) : (
@@ -260,8 +283,18 @@ export default function StudentResults() {
                                     {q.question_type}
                                   </span>
                                 </div>
-                                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: isCorrect === true ? '#059669' : isCorrect === null ? '#d97706' : '#e11d48' }}>
-                                  {isCorrect === true ? `+${q.points_earned || q.points} pts (Correct)` : isCorrect === null ? '⏳ Pending Manual Grade' : '0 pts (Incorrect)'}
+                                <span style={{
+                                  fontSize: '0.8rem',
+                                  fontWeight: 700,
+                                  color: isCorrect === true ? '#059669' : isCorrect === null ? '#d97706' : (Number(q.points_earned) > 0 ? '#d97706' : '#e11d48'),
+                                }}>
+                                  {isCorrect === true
+                                    ? `+${q.points_earned || q.points} pts (Correct)`
+                                    : isCorrect === null
+                                      ? '⏳ Pending Manual Grade'
+                                      : Number(q.points_earned) > 0
+                                        ? `+${q.points_earned}/${q.points} pts (Partial)`
+                                        : '0 pts (Incorrect)'}
                                 </span>
                               </div>
 
@@ -318,7 +351,7 @@ export default function StudentResults() {
 
                               {/* Short Answer */}
                               {q.question_type === 'short_answer' && (
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '0.85rem' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '10px', fontSize: '0.85rem' }}>
                                   <div style={{ padding: '10px 14px', borderRadius: '8px', background: isCorrect ? '#ecfdf5' : '#fff1f2', border: `1px solid ${isCorrect ? '#a7f3d0' : '#fecdd3'}` }}>
                                     <span style={{ fontSize: '0.7rem', fontWeight: 700, color: isCorrect ? '#059669' : '#e11d48', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>
                                       Your Submitted Answer
@@ -433,8 +466,9 @@ export default function StudentResults() {
                                       border: '1px solid #e2e8f0',
                                       padding: '14px 16px'
                                     }}>
-                                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#334155', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.5px' }}>
-                                        <div style={{display:'flex',alignItems:'center',gap:'6px'}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3H15"></path><path d="M10 9H14"></path><path d="M3 14H21"></path><path d="M12 11L12 22"></path></svg><span>Test Case Suite & Expected Outputs</span></div> ({q.test_cases.length} Cases)
+                                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#334155', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3H15"></path><path d="M10 9H14"></path><path d="M3 14H21"></path><path d="M12 11L12 22"></path></svg>
+                                        <span>Test Case Suite &amp; Expected Outputs ({q.test_cases.length} Cases)</span>
                                       </div>
                                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                         {q.test_cases.map((tc, tcIdx) => (
@@ -461,14 +495,14 @@ export default function StudentResults() {
                                                 </span>
                                               )}
                                             </div>
-                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                                              <div style={{ background: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0', fontFamily: 'monospace' }}>
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '8px' }}>
+                                              <div style={{ background: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0', fontFamily: 'monospace', minWidth: 0 }}>
                                                 <span style={{ fontSize: '0.68rem', color: '#64748b', display: 'block', fontWeight: 600 }}>INPUT:</span>
-                                                <code style={{ color: '#0284c7' }}>{tc.input}</code>
+                                                <code style={{ color: '#0284c7', overflowWrap: 'anywhere' }}>{tc.input}</code>
                                               </div>
-                                              <div style={{ background: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0', fontFamily: 'monospace' }}>
+                                              <div style={{ background: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0', fontFamily: 'monospace', minWidth: 0 }}>
                                                 <span style={{ fontSize: '0.68rem', color: '#64748b', display: 'block', fontWeight: 600 }}>EXPECTED:</span>
-                                                <code style={{ color: '#059669', fontWeight: 700 }}>{tc.expected_output !== undefined ? tc.expected_output : tc.expected}</code>
+                                                <code style={{ color: '#059669', fontWeight: 700, overflowWrap: 'anywhere' }}>{tc.expected_output !== undefined ? tc.expected_output : tc.expected}</code>
                                               </div>
                                             </div>
                                           </div>

@@ -398,11 +398,19 @@ function generateDynamicProceduralChallenges(topic, difficulty, format, count) {
     }
   ];
 
-  const shuffledGens = shuffleArray(generators);
+  const candidatePool = generators
+    .map((gen) => gen())
+    .filter((item) => {
+      if (format === 'quiz') return item.question_type === 'mcq' || item.question_type === 'short_answer';
+      if (format === 'coding') return item.question_type === 'coding' || item.question_type === 'project';
+      return true;
+    });
+
+  const activePool = candidatePool.length > 0 ? shuffleArray(candidatePool) : shuffleArray(generators.map((g) => g()));
   const results = [];
   for (let i = 0; i < count; i++) {
-    const generator = shuffledGens[i % shuffledGens.length];
-    results.push(generator());
+    const template = activePool[i % activePool.length];
+    results.push({ ...template });
   }
   return results;
 }

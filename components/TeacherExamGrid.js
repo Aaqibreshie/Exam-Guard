@@ -30,6 +30,9 @@ export default function TeacherExamGrid({ exams = [] }) {
     return Array.from(set);
   }, [visibleExams]);
 
+  const effectiveSubjectFilter =
+    subjectFilter === 'all' || subjects.includes(subjectFilter) ? subjectFilter : 'all';
+
   const publishedCount = useMemo(
     () => visibleExams.filter((e) => e.is_published).length,
     [visibleExams]
@@ -41,7 +44,7 @@ export default function TeacherExamGrid({ exams = [] }) {
     const list = visibleExams.filter((exam) => {
       if (statusFilter === 'published' && !exam.is_published) return false;
       if (statusFilter === 'draft' && exam.is_published) return false;
-      if (subjectFilter !== 'all' && exam.subject !== subjectFilter) return false;
+      if (effectiveSubjectFilter !== 'all' && exam.subject !== effectiveSubjectFilter) return false;
       if (q) {
         const hay = `${exam.title || ''} ${exam.description || ''} ${exam.subject || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -62,7 +65,7 @@ export default function TeacherExamGrid({ exams = [] }) {
     return [...list].sort(
       (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
     );
-  }, [visibleExams, searchQuery, statusFilter, subjectFilter, sortBy]);
+  }, [visibleExams, searchQuery, statusFilter, effectiveSubjectFilter, sortBy]);
 
   const handleDeletedExam = (examId) => {
     setHiddenIds((prev) => {
@@ -159,7 +162,7 @@ export default function TeacherExamGrid({ exams = [] }) {
 
             {subjects.length > 1 && (
               <select
-                value={subjectFilter}
+                value={effectiveSubjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
                 className="form-select"
                 style={{ padding: '7px 36px 7px 12px', fontSize: '0.82rem', width: 'auto', minWidth: '132px', backgroundColor: '#ffffff' }}

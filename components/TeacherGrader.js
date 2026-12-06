@@ -130,7 +130,7 @@ export default function TeacherGrader({ submissionId, examId, onGradeUpdated }) 
 
   return (
     <div style={{ padding: '16px 24px', background: '#ffffff' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
         <strong style={{ color: '#0f172a', fontSize: '1rem' }}>
           📝 Live Answers & Manual Grading
         </strong>
@@ -169,7 +169,7 @@ export default function TeacherGrader({ submissionId, examId, onGradeUpdated }) 
                 borderLeft: `4px solid ${q.is_correct === true ? '#059669' : q.is_correct === false ? '#e11d48' : '#d97706'}`
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontWeight: 700, fontSize: '0.85rem', color: '#0f172a' }}>
                     Q{idx + 1}.

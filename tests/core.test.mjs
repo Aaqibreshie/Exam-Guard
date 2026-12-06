@@ -803,4 +803,32 @@ describe('comprehensive regression fixes', () => {
     });
     assert.equal(resolvedRole, 'student');
   });
+
+  it('parses sparse CSV rows with empty middle/trailing columns without infinite loops', () => {
+    const sparseCsv = [
+      'question,option_a,option_b,option_c,option_d,answer,points',
+      'Q1,,B,C,D,B,1',
+      '"Explain ""DOM"", briefly",,,,,Document Object Model,',
+    ].join('\n');
+    const parsed = parseCSV(sparseCsv);
+    assert.equal(parsed.length, 2);
+    assert.equal(parsed[0].question_text, 'Q1');
+    assert.equal(parsed[0].question_type, 'mcq');
+    assert.deepEqual(parsed[0].options, ['B', 'C', 'D']);
+    assert.equal(parsed[0].correct_answer, 'B');
+    assert.equal(parsed[0].points, 1);
+
+    assert.equal(parsed[1].question_text, 'Explain "DOM", briefly');
+    assert.equal(parsed[1].question_type, 'short_answer');
+    assert.equal(parsed[1].options, null);
+    assert.equal(parsed[1].correct_answer, 'Document Object Model');
+    assert.equal(parsed[1].points, 1);
+  });
+
+  it('matches single-quoted array and string test case outputs cleanly', () => {
+    assert.equal(areOutputsEqual('["banana","apple"]', "['banana', 'apple']"), true);
+    assert.equal(areOutputsEqual('racecar', "'racecar'"), true);
+    assert.equal(areOutputsEqual('{"ok":true}', "{'ok': true}"), true);
+    assert.equal(areOutputsEqual('["apple","banana"]', "['banana', 'apple']"), false);
+  });
 });

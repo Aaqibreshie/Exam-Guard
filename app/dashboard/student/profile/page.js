@@ -129,7 +129,7 @@ export default function StudentProfilePage() {
 
   if (loading) {
     return (
-      <div className="dashboard-page" style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 16px' }}>
+      <div className="dashboard-container" style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 16px' }}>
         <div className="dashboard-header">
           <div>
             <h1 className="dashboard-title">My Profile</h1>
@@ -160,7 +160,7 @@ export default function StudentProfilePage() {
     : 0;
 
   return (
-    <div className="dashboard-page" style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 16px' }}>
+    <div className="dashboard-container" style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 16px' }}>
       <div className="dashboard-header">
         <div>
           <h1 className="dashboard-title">My Profile</h1>
@@ -241,7 +241,7 @@ export default function StudentProfilePage() {
                 />
               </div>
               <div className="form-group" style={{ marginBottom: '24px' }}>
-                <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, marginBottom: '6px', display: 'block' }}>New Password <span style={{color: '#94a3b8', fontWeight: 400}}>(optional)</span></label>
+                <label style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 700, marginBottom: '6px', display: 'block' }}>New Password <span style={{color: '#64748b', fontWeight: 400}}>(optional)</span></label>
                 <input
                   type="password"
                   className="form-input"
