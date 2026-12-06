@@ -1,6 +1,16 @@
 'use client';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, LineChart, Line } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, ReferenceLine } from 'recharts';
 import { motion } from 'framer-motion';
+
+function SingleLineYAxisTick({ x = 0, y = 0, payload }) {
+  const raw = String(payload?.value || '').replace(/\s+/g, ' ').trim();
+  const text = raw.length > 21 ? `${raw.slice(0, 20)}…` : raw;
+  return (
+    <text x={x - 6} y={y} dy={4} textAnchor="end" fill="#475569" fontSize={11} fontWeight={500}>
+      {text}
+    </text>
+  );
+}
 
 export default function TeacherAnalytics({ examStats = [], questionStats = [] }) {
 
@@ -69,8 +79,23 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={examStats} margin={{ top: 24, right: 16, left: -12, bottom: 22 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} interval={0} angle={examStats.length > 5 ? -18 : 0} textAnchor={examStats.length > 5 ? 'end' : 'middle'} height={examStats.length > 5 ? 58 : 34} />
+                <XAxis
+                  dataKey="name"
+                  stroke="#64748b"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  interval={0}
+                  angle={examStats.length > 5 ? -18 : 0}
+                  textAnchor={examStats.length > 5 ? 'end' : 'middle'}
+                  height={examStats.length > 5 ? 58 : 34}
+                  tickFormatter={(val) => {
+                    const s = String(val || '');
+                    return s.length > 13 ? `${s.slice(0, 12)}…` : s;
+                  }}
+                />
                 <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
+                <ReferenceLine y={50} stroke="#cbd5e1" strokeDasharray="4 4" label={{ value: '50% Pass', position: 'insideTopRight', fill: '#64748b', fontSize: 10, fontWeight: 600 }} />
                 <Tooltip content={<CustomExamTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }} />
                 <Bar dataKey="average" radius={[6, 6, 0, 0]} minPointSize={5} label={{ position: 'top', fill: '#475569', fontSize: 11, fontWeight: 600, formatter: (val) => val + '%' }}>
                   {examStats.map((entry, index) => (
@@ -103,17 +128,21 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
                     dataKey="shortName"
                     type="category"
                     stroke="#475569"
-                    fontSize={11}
                     tickLine={false}
                     axisLine={false}
-                    width={150}
-                    tickFormatter={(val) => {
-                      const s = String(val || '').replace(/\s+/g, ' ').trim();
-                      return s.length > 22 ? `${s.slice(0, 21)}…` : s;
-                    }}
+                    width={158}
+                    tick={<SingleLineYAxisTick />}
                   />
+                  <ReferenceLine x={50} stroke="#cbd5e1" strokeDasharray="4 4" />
                   <Tooltip content={<CustomQuestionTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }} />
-                  <Bar dataKey="successRate" radius={[0, 6, 6, 0]} barSize={20} minPointSize={6} label={{ position: 'right', fill: '#475569', fontSize: 12, fontWeight: 600, formatter: (val) => val + '%' }}>
+                  <Bar
+                    dataKey="successRate"
+                    radius={[0, 6, 6, 0]}
+                    barSize={20}
+                    minPointSize={6}
+                    background={{ fill: '#f1f5f9', radius: 6 }}
+                    label={{ position: 'right', fill: '#475569', fontSize: 12, fontWeight: 600, formatter: (val) => val + '%' }}
+                  >
                     {questionStats.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.successRate >= 70 ? '#10b981' : (entry.successRate >= 50 ? '#f59e0b' : '#ef4444')} />
                     ))}

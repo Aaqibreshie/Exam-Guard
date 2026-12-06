@@ -61,6 +61,16 @@ export default async function TeacherDashboard() {
 
   
   const averageScore = totalPossible > 0 ? Math.round((totalScores / totalPossible) * 100) : 0;
+  const draftExams = Math.max(0, totalExams - publishedExams);
+
+  const subCountMap = {};
+  (subs || []).forEach((s) => {
+    subCountMap[s.exam_id] = (subCountMap[s.exam_id] || 0) + 1;
+  });
+  const enrichedExams = examList.map((e) => ({
+    ...e,
+    submission_count: subCountMap[e.id] || 0,
+  }));
 
   // Process Exam Stats for Recharts
   const examStats = [];
@@ -139,27 +149,62 @@ export default async function TeacherDashboard() {
 
       {/* Stats Matrix */}
       <div className="stats-grid">
-        <div className="glass-card stat-card">
-          <span className="stat-label">Total Exams</span>
+        <div className="glass-card stat-card" style={{ justifyContent: 'space-between', gap: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="stat-label">Total Exams</span>
+            <span style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#f1f5f9', color: '#475569', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </span>
+          </div>
           <span className="stat-value">{totalExams}</span>
+          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 500 }}>
+            {draftExams} draft{draftExams === 1 ? '' : 's'} pending review
+          </span>
         </div>
-        <div className="glass-card stat-card">
-          <span className="stat-label">Published</span>
+
+        <div className="glass-card stat-card" style={{ justifyContent: 'space-between', gap: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="stat-label">Published</span>
+            <span style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#f5f3ff', color: '#7c3aed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </span>
+          </div>
           <span className="stat-value stat-value-purple">{publishedExams}</span>
+          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 500 }}>
+            {totalExams > 0 ? `${Math.round((publishedExams / totalExams) * 100)}% of catalog active` : 'No papers published yet'}
+          </span>
         </div>
-        <div className="glass-card stat-card">
-          <span className="stat-label">Submissions</span>
+
+        <div className="glass-card stat-card" style={{ justifyContent: 'space-between', gap: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="stat-label">Submissions</span>
+            <span style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#e0f2fe', color: '#0284c7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+          </div>
           <span className="stat-value stat-value-blue">{totalSubmissions}</span>
+          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 500 }}>
+            Across {examStats.length} active assessment{examStats.length === 1 ? '' : 's'}
+          </span>
         </div>
-        <div className="glass-card stat-card">
-          <span className="stat-label">Average Score</span>
+
+        <div className="glass-card stat-card" style={{ justifyContent: 'space-between', gap: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="stat-label">Average Score</span>
+            <span style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ecfdf5', color: '#059669', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            </span>
+          </div>
           <span className="stat-value stat-value-emerald">{averageScore}%</span>
+          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 500 }}>
+            {totalSubmissions > 0 ? 'Evaluated classwide mean' : 'Awaiting first graded attempt'}
+          </span>
         </div>
       </div>
 
       <TeacherAnalytics examStats={examStats} questionStats={questionStats} />
 
-      <TeacherExamGrid exams={examList} />
+      <TeacherExamGrid exams={enrichedExams} />
     </div>
   );
 }

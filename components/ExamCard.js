@@ -175,55 +175,85 @@ export default function ExamCard({ exam, role, href, onDeleted }) {
           </p>
 
           <div style={{ marginTop: 'auto', paddingTop: '8px' }}>
-            <div style={{ marginBottom: '12px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              {isCoding ? (
-                <span style={{
-                  padding: '3px 9px',
-                  borderRadius: '12px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  background: '#ecfdf5',
-                  color: '#059669',
-                  border: '1px solid #a7f3d0',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-                  Live Coding
-                </span>
-              ) : isHybrid ? (
-                <span style={{
-                  padding: '3px 9px',
-                  borderRadius: '12px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  border: '1px solid #bfdbfe',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-                  Theory + Code
-                </span>
-              ) : (
-                <span style={{
-                  padding: '3px 9px',
-                  borderRadius: '12px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  background: '#f8fafc',
-                  color: '#475569',
-                  border: '1px solid #e2e8f0',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
-                  Theory MCQ
-                </span>
+            <div style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div>
+                {isCoding ? (
+                  <span style={{
+                    padding: '3px 9px',
+                    borderRadius: '12px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    background: '#ecfdf5',
+                    color: '#059669',
+                    border: '1px solid #a7f3d0',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                    Live Coding
+                  </span>
+                ) : isHybrid ? (
+                  <span style={{
+                    padding: '3px 9px',
+                    borderRadius: '12px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    background: '#eff6ff',
+                    color: '#2563eb',
+                    border: '1px solid #bfdbfe',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                    Theory + Code
+                  </span>
+                ) : (
+                  <span style={{
+                    padding: '3px 9px',
+                    borderRadius: '12px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    background: '#f8fafc',
+                    color: '#475569',
+                    border: '1px solid #e2e8f0',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+                    Theory MCQ
+                  </span>
+                )}
+              </div>
+
+              {role === 'teacher' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    router.push(`/dashboard/teacher/results/${exam.id}`);
+                  }}
+                  style={{
+                    padding: '3px 9px',
+                    borderRadius: '12px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    background: exam.is_published || (exam.submission_count || 0) > 0 ? '#ecfdf5' : '#f8fafc',
+                    color: exam.is_published || (exam.submission_count || 0) > 0 ? '#047857' : '#64748b',
+                    border: `1px solid ${exam.is_published || (exam.submission_count || 0) > 0 ? '#a7f3d0' : '#e2e8f0'}`,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                  title="Open live results, proctor logs, and grading"
+                >
+                  Results{(exam.submission_count || 0) > 0 ? ` (${exam.submission_count})` : ''} →
+                </button>
               )}
             </div>
 
