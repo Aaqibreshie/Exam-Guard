@@ -18,6 +18,7 @@ export default function PracticeIDEPage({ params }) {
   const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [showSolution, setShowSolution] = useState(false);
   
   const [userId, setUserId] = useState(null);
 
@@ -69,10 +70,12 @@ export default function PracticeIDEPage({ params }) {
       let resultMsg = '';
 
       if (question.question_type === 'coding' || question.question_type === 'project') {
+        const testCasesList = Array.isArray(question.test_cases) ? question.test_cases : [];
+        const hasTestCases = testCasesList.length > 0;
         const payload = {
           code,
           language: activeLanguage,
-          test_cases: question.test_cases || []
+          test_cases: testCasesList
         };
         
         const res = await fetch('/api/execute', {
@@ -83,9 +86,27 @@ export default function PracticeIDEPage({ params }) {
         
         const data = await res.json();
         
-        if (data.error) {
+        if (!res.ok || data.error) {
           isCorrect = false;
-          resultMsg = data.error;
+          resultMsg = data.error || `Execution failed (${res.status})`;
+          setFeedback({
+            type: 'error',
+            message: resultMsg,
+            runtime: typeof data.runtime_ms === 'number' ? data.runtime_ms : null,
+            memoryMb: typeof data.memory_mb === 'number' ? data.memory_mb : null,
+          });
+        } else if (!hasTestCases) {
+          if (typeof data.runtime_ms === 'number') runtime = data.runtime_ms;
+          if (typeof data.memory_mb === 'number') memoryMb = data.memory_mb;
+          resultMsg = data.output
+            ? `No automated test cases are configured for this problem yet.\nOutput:\n${data.output}`
+            : 'Syntax & compile check passed cleanly. No automated test cases are configured for this problem yet — compare with the reference solution below.';
+          setFeedback({
+            type: 'info',
+            message: resultMsg,
+            runtime,
+            memoryMb,
+          });
         } else {
           isCorrect = data.passed === data.total && data.total > 0;
           resultMsg = `Passed ${data.passed}/${data.total} test cases.`;
@@ -94,24 +115,39 @@ export default function PracticeIDEPage({ params }) {
           if (data.failed_tests && data.failed_tests.length > 0) {
             resultMsg += `\nFailed on input: ${data.failed_tests[0].input}\nExpected: ${data.failed_tests[0].expected_output}\nGot: ${data.failed_tests[0].actual_output}`;
           }
+          setFeedback({
+            type: isCorrect ? 'success' : 'error',
+            message: resultMsg,
+            runtime,
+            memoryMb,
+          });
         }
       } else if (question.question_type === 'mcq') {
         isCorrect = code.trim().toLowerCase() === String(question.correct_answer).trim().toLowerCase();
         resultMsg = isCorrect ? 'Correct answer!' : 'Incorrect answer.';
+        setFeedback({
+          type: isCorrect ? 'success' : 'error',
+          message: resultMsg,
+          runtime,
+          memoryMb
+        });
       } else {
         isCorrect = code.trim().toLowerCase() === String(question.correct_answer).trim().toLowerCase();
         resultMsg = isCorrect ? 'Correct answer!' : 'Incorrect answer.';
+        setFeedback({
+          type: isCorrect ? 'success' : 'error',
+          message: resultMsg,
+          runtime,
+          memoryMb
+        });
       }
 
-      setFeedback({
-        type: isCorrect ? 'success' : 'error',
-        message: resultMsg,
-        runtime,
-        memoryMb
-      });
+      // Record attempt only when graded by test cases, MCQ, or short answer
+      const isUngradedPractice =
+        (question.question_type === 'coding' || question.question_type === 'project') &&
+        (!Array.isArray(question.test_cases) || question.test_cases.length === 0);
 
-      // Record attempt
-      if (userId) {
+      if (userId && !isUngradedPractice) {
         await supabase.from('practice_attempts').insert([{
           student_id: userId,
           question_id: qId,
@@ -183,9 +219,27 @@ export default function PracticeIDEPage({ params }) {
           }}
         >
           <div style={{ width: '100%', maxWidth: (question.question_type === 'coding' || question.question_type === 'project') ? '100%' : '800px' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '24px', color: '#0f172a' }}>
-            {question.question}
-          </h1>
+          {(() => {
+            const rawText = String(question.question || '');
+            const splitIdx = rawText.indexOf('\n\n');
+            if (splitIdx !== -1 && splitIdx < 120) {
+              return (
+                <>
+                  <h1 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '12px', color: '#0f172a', lineHeight: 1.3 }}>
+                    {rawText.slice(0, splitIdx).trim()}
+                  </h1>
+                  <p style={{ fontSize: '1.02rem', color: '#334155', lineHeight: 1.65, marginBottom: '24px', whiteSpace: 'pre-wrap' }}>
+                    {rawText.slice(splitIdx + 2).trim()}
+                  </p>
+                </>
+              );
+            }
+            return (
+              <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '24px', color: '#0f172a', lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>
+                {rawText}
+              </h1>
+            );
+          })()}
           
           {question.question_type === 'mcq' && (
             <div style={{ marginBottom: '24px', maxWidth: '800px' }}>
@@ -246,9 +300,9 @@ export default function PracticeIDEPage({ params }) {
           {feedback && (
             <div style={{ 
               marginTop: '32px', padding: '16px', borderRadius: '8px',
-              background: feedback.type === 'success' ? '#dcfce7' : (feedback.type === 'error' ? '#fee2e2' : '#f1f5f9'),
-              color: feedback.type === 'success' ? '#166534' : (feedback.type === 'error' ? '#991b1b' : '#334155'),
-              border: `1px solid ${feedback.type === 'success' ? '#bbf7d0' : (feedback.type === 'error' ? '#fecaca' : '#cbd5e1')}`
+              background: feedback.type === 'success' ? '#dcfce7' : (feedback.type === 'error' ? '#fee2e2' : (feedback.type === 'info' ? '#f0fdf4' : '#f1f5f9')),
+              color: feedback.type === 'success' ? '#166534' : (feedback.type === 'error' ? '#991b1b' : (feedback.type === 'info' ? '#065f46' : '#334155')),
+              border: `1px solid ${feedback.type === 'success' ? '#bbf7d0' : (feedback.type === 'error' ? '#fecaca' : (feedback.type === 'info' ? '#a7f3d0' : '#cbd5e1'))}`
             }}>
               <h4 style={{ margin: '0 0 8px 0', fontWeight: 700, fontSize: '1.1rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -256,16 +310,18 @@ export default function PracticeIDEPage({ params }) {
                     <><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Success!</span></>
                   ) : feedback.type === 'error' ? (
                     <><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg><span>Wrong Answer</span></>
+                  ) : feedback.type === 'info' ? (
+                    <><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg><span>Syntax & Runtime Check</span></>
                   ) : (
                     <><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Running...</span></>
                   )}
                 </span>
                 {typeof feedback.runtime === 'number' && (
-                  <span style={{ fontSize: '0.85rem', background: '#ecfdf5', color: '#059669', padding: '4px 10px', borderRadius: '16px', border: '1px solid #a7f3d0' }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '4px'}}><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Runtime: {feedback.runtime}ms
+                  <span style={{ fontSize: '0.85rem', background: '#ecfdf5', color: '#059669', padding: '4px 10px', borderRadius: '16px', border: '1px solid #a7f3d0', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Runtime: {feedback.runtime}ms
                     {typeof feedback.memoryMb === 'number' && (
                       <>
-                        &nbsp;|&nbsp; <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '4px'}}><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>Memory: {feedback.memoryMb}MB
+                        &nbsp;|&nbsp; <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>Memory: {feedback.memoryMb}MB
                       </>
                     )}
                   </span>
@@ -274,6 +330,24 @@ export default function PracticeIDEPage({ params }) {
               <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: '0.9rem' }}>
                 {feedback.message}
               </pre>
+            </div>
+          )}
+
+          {(question.question_type === 'coding' || question.question_type === 'project') && question.correct_answer && (
+            <div style={{ marginTop: '20px' }}>
+              <button
+                type="button"
+                onClick={() => setShowSolution((prev) => !prev)}
+                className="btn btn-ghost btn-sm"
+                style={{ border: '1px solid #cbd5e1', color: '#334155', fontWeight: 600 }}
+              >
+                {showSolution ? 'Hide Reference Solution' : '💡 Show Reference Solution'}
+              </button>
+              {showSolution && (
+                <pre style={{ marginTop: '12px', padding: '14px', borderRadius: '10px', background: '#0f172a', color: '#4ade80', fontSize: '0.82rem', overflowX: 'auto', lineHeight: 1.55 }}>
+                  {question.correct_answer}
+                </pre>
+              )}
             </div>
           )}
           </div>

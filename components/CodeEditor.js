@@ -223,7 +223,7 @@ export default function CodeEditor({
                   borderBottom: activeTab === 'tests' ? '2px solid #10b981' : 'none'
                 }}
               >
-                Test Cases ({testResults.passedTests}/{testResults.totalTests})
+                Test Cases ({testResults.results?.length === 0 ? '0' : `${testResults.passedTests}/${testResults.totalTests}`})
               </button>
               <button
                 type="button"
@@ -248,11 +248,13 @@ export default function CodeEditor({
               fontWeight: 700,
               padding: '3px 8px',
               borderRadius: '6px',
-              background: testResults.passPercentage === 100 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-              color: testResults.passPercentage === 100 ? '#10b981' : '#ef4444',
-              border: `1px solid ${testResults.passPercentage === 100 ? '#059669' : '#dc2626'}`
+              background: (testResults.results?.length === 0 ? testResults.rawExecution?.success : testResults.passPercentage === 100) ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+              color: (testResults.results?.length === 0 ? testResults.rawExecution?.success : testResults.passPercentage === 100) ? '#10b981' : '#ef4444',
+              border: `1px solid ${(testResults.results?.length === 0 ? testResults.rawExecution?.success : testResults.passPercentage === 100) ? '#059669' : '#dc2626'}`
             }}>
-              {testResults.passPercentage}% Passed
+              {testResults.results?.length === 0
+                ? (testResults.rawExecution?.success ? 'Syntax OK (0 Tests)' : 'Execution Error')
+                : `${testResults.passPercentage}% Passed`}
             </div>
           </div>
 

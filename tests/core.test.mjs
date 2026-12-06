@@ -10,7 +10,9 @@ import {
   detectPythonEntryFunctionName,
   buildPistonExecutionRequest,
   extractPistonRunDetails,
+  mapWandboxToPistonResponse,
 } from '../lib/code-harness.js';
+import { executeJavaScriptInVm } from '../lib/js-vm-runner.js';
 import { scoreAnswer, calculateExamScore } from '../lib/scoring.js';
 import { parseJSON, parseCSV, parsePlainText, autoDetectAndParse } from '../lib/question-parser.js';
 import { VisionProctor } from '../lib/vision-proctor.js';
@@ -892,5 +894,60 @@ describe('comprehensive regression fixes', () => {
     assert.equal(cleanedParsed[0].question_type, 'coding');
     assert.equal(cleanedParsed[0].subject, 'Stack');
     assert.match(cleanedParsed[1].starter_code, /^class MinStack \{/);
+  });
+
+  it('executes JavaScript test cases safely in local Node VM without external network', () => {
+    const code = `
+      function twoSum(nums, target) {
+        const map = new Map();
+        for (let i = 0; i < nums.length; i++) {
+          const diff = target - nums[i];
+          if (map.has(diff)) return [map.get(diff), i];
+          map.set(nums[i], i);
+        }
+        return [];
+      }
+    `;
+    const res = executeJavaScriptInVm(code, [
+      { input: '[2, 7, 11, 15], 9', expected_output: '[0, 1]' },
+      { input: '[3, 2, 4], 6', expected_output: '[1, 2]' },
+    ]);
+    assert.equal(res.passed, 2);
+    assert.equal(res.total, 2);
+    assert.equal(res.failed_tests.length, 0);
+
+    // Timeout & sandbox isolation check (no access to Node process)
+    const escapeAttempt = executeJavaScriptInVm(
+      'function solve() { return typeof process; }',
+      [{ input: '', expected_output: 'undefined' }]
+    );
+    assert.equal(escapeAttempt.passed, 1);
+
+    const infiniteLoop = executeJavaScriptInVm('while (true) {}', [], { timeoutMs: 80 });
+    assert.equal(infiniteLoop.passed, 0);
+    assert.match(infiniteLoop.error, /timed out/i);
+  });
+
+  it('maps Wandbox compile and runtime payloads to Piston telemetry shape', () => {
+    const okPiston = mapWandboxToPistonResponse({
+      status: '0',
+      compiler_error: '',
+      program_output: '[0, 1]\n',
+      program_error: '',
+    }, 42);
+    const details = extractPistonRunDetails(okPiston, 42);
+    assert.equal(details.ok, true);
+    assert.equal(details.output, '[0, 1]');
+    assert.equal(details.runtimeMs, 42);
+
+    const compileFailPiston = mapWandboxToPistonResponse({
+      status: '1',
+      compiler_error: 'error: expected ;',
+      program_output: '',
+      program_error: '',
+    }, 15);
+    const failDetails = extractPistonRunDetails(compileFailPiston, 15);
+    assert.equal(failDetails.ok, false);
+    assert.match(failDetails.error, /expected ;/);
   });
 });

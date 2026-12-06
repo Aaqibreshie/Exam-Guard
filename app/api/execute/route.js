@@ -9,6 +9,7 @@ import {
   PISTON_LANGUAGES,
   runPistonTestCasesPaced
 } from '@/lib/code-harness';
+import { executeJavaScriptInVm } from '@/lib/js-vm-runner';
 
 export async function POST(req) {
   try {
@@ -36,6 +37,12 @@ export async function POST(req) {
 
     if (Array.isArray(test_cases) && test_cases.length > 25) {
       return NextResponse.json({ error: 'Maximum 25 test cases allowed per execution request' }, { status: 400 });
+    }
+
+    // Execute JavaScript locally in an isolated Node VM (instant, zero external API dependency)
+    if (langKey === 'javascript') {
+      const vmResult = executeJavaScriptInVm(code, test_cases || []);
+      return NextResponse.json(vmResult);
     }
 
     // If no test cases, run code once and return measured Piston runtime/memory
