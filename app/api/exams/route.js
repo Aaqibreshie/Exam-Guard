@@ -135,7 +135,15 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
     const {
       title,
       description,
@@ -153,16 +161,29 @@ export async function POST(request) {
       shuffle_options
     } = body;
 
+    const cleanTitle = typeof title === 'string' ? title.trim() : '';
+    const cleanSubject = typeof subject === 'string' ? subject.trim() : '';
+    const cleanAccessType = access_type ? String(access_type).trim() : 'all';
+    if (!cleanTitle) {
+      return NextResponse.json({ error: 'Exam title is required' }, { status: 400 });
+    }
+    if (!cleanSubject) {
+      return NextResponse.json({ error: 'Exam subject is required' }, { status: 400 });
+    }
+    if (!['all', 'batch', 'selected'].includes(cleanAccessType)) {
+      return NextResponse.json({ error: 'Invalid access_type' }, { status: 400 });
+    }
+
     const baseExamPayload = {
-      title,
-      description,
-      subject,
+      title: cleanTitle,
+      description: typeof description === 'string' ? description : '',
+      subject: cleanSubject,
       duration_minutes: Math.max(1, parseInt(duration_minutes, 10) || 60),
       start_time: start_time || null,
       end_time: end_time || null,
       passcode: passcode || null,
       max_warnings: Number.isNaN(parseInt(max_warnings, 10)) ? 3 : Math.max(0, parseInt(max_warnings, 10)),
-      access_type: access_type || 'all',
+      access_type: cleanAccessType,
       allowed_batch: allowed_batch || null,
       require_phone_sidecar: Boolean(require_phone_sidecar),
       require_webcam: require_webcam !== false,
@@ -216,14 +237,22 @@ export async function PATCH(request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
     const { id, ...updates } = body;
 
     if (!id) return NextResponse.json({ error: 'Exam ID required' }, { status: 400 });
 
     const { data: existingExam } = await adminSupabase
       .from('exams')
-      .select('created_by')
+      .select('*')
       .eq('id', id)
       .single();
 

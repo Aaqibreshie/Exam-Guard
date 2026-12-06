@@ -188,7 +188,8 @@ export default function Signup() {
         body: JSON.stringify({
           email: cleanEmail,
           otp: token,
-          password
+          password,
+          ...(role === 'teacher' && inviteCode ? { inviteCode } : {})
         })
       });
 

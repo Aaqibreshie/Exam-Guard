@@ -13,16 +13,17 @@ export default function MobileSidecarPage({ params }) {
   const streamRef = useRef(null);
 
   const [connected, setConnected] = useState(false);
+  const connectedRef = useRef(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [facingMode, setFacingMode] = useState('environment'); // Default to rear camera for desk view
   const [snapshotsSent, setSnapshotsSent] = useState(0);
   const [error, setError] = useState(null);
 
-  const captureAndBroadcastFrame = () => {
+  const captureAndBroadcastFrame = async () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     const channel = channelRef.current;
-    if (!video || !canvas || !channel || video.readyState < 2) return;
+    if (!video || !canvas || !channel || !connectedRef.current || video.readyState < 2) return;
 
     try {
       canvas.width = 240;
@@ -31,7 +32,7 @@ export default function MobileSidecarPage({ params }) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const image = canvas.toDataURL('image/jpeg', 0.45);
 
-      channel.send({
+      const status = await channel.send({
         type: 'broadcast',
         event: 'sidecar_frame',
         payload: {
@@ -39,38 +40,59 @@ export default function MobileSidecarPage({ params }) {
           image
         }
       });
-      setSnapshotsSent(prev => prev + 1);
+      if (status === 'ok') {
+        setSnapshotsSent(prev => prev + 1);
+      }
     } catch (frameErr) {
       console.warn('Could not capture sidecar snapshot:', frameErr);
     }
   };
 
   useEffect(() => {
-    const channel = supabase.channel(`proctor-sidecar-${sessionId}`);
     let mounted = true;
+    let reconnectTimer = null;
 
-    channel.subscribe((status) => {
+    const connectChannel = () => {
       if (!mounted) return;
-      if (status === 'SUBSCRIBED') {
-        setConnected(true);
-        channel.send({
-          type: 'broadcast',
-          event: 'sidecar_connected',
-          payload: { timestamp: Date.now() }
-        });
-        setTimeout(() => {
-          if (mounted) captureAndBroadcastFrame();
-        }, 800);
-      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-        setConnected(false);
+      if (channelRef.current) {
+        supabase.removeChannel(channelRef.current);
+        channelRef.current = null;
       }
-    });
 
-    channelRef.current = channel;
+      const channel = supabase.channel(`proctor-sidecar-${sessionId}`);
+      channel.subscribe((status) => {
+        if (!mounted) return;
+        if (status === 'SUBSCRIBED') {
+          connectedRef.current = true;
+          setConnected(true);
+          channel.send({
+            type: 'broadcast',
+            event: 'sidecar_connected',
+            payload: { timestamp: Date.now() }
+          });
+          setTimeout(() => {
+            if (mounted) captureAndBroadcastFrame();
+          }, 800);
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          connectedRef.current = false;
+          setConnected(false);
+          if (!reconnectTimer && mounted) {
+            reconnectTimer = setTimeout(() => {
+              reconnectTimer = null;
+              connectChannel();
+            }, 3000);
+          }
+        }
+      });
+
+      channelRef.current = channel;
+    };
+
+    connectChannel();
 
     // Heartbeat every 3s for student watchdog
     const heartbeatInterval = setInterval(() => {
-      if (channelRef.current) {
+      if (channelRef.current && connectedRef.current) {
         channelRef.current.send({
           type: 'broadcast',
           event: 'sidecar_heartbeat',
@@ -85,7 +107,7 @@ export default function MobileSidecarPage({ params }) {
     }, 5000);
 
     const handlePageHide = () => {
-      if (channelRef.current) {
+      if (channelRef.current && connectedRef.current) {
         channelRef.current.send({
           type: 'broadcast',
           event: 'sidecar_disconnected',
@@ -97,17 +119,25 @@ export default function MobileSidecarPage({ params }) {
 
     return () => {
       mounted = false;
+      connectedRef.current = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       clearInterval(heartbeatInterval);
       clearInterval(frameInterval);
       window.removeEventListener('pagehide', handlePageHide);
       if (channelRef.current) {
-        channelRef.current.send({
-          type: 'broadcast',
-          event: 'sidecar_disconnected',
-          payload: { timestamp: Date.now() }
-        });
-        supabase.removeChannel(channelRef.current);
+        const activeChannel = channelRef.current;
         channelRef.current = null;
+        Promise.resolve(
+          activeChannel.send({
+            type: 'broadcast',
+            event: 'sidecar_disconnected',
+            payload: { timestamp: Date.now() }
+          })
+        )
+          .catch(() => {})
+          .finally(() => {
+            supabase.removeChannel(activeChannel);
+          });
       }
     };
   }, [sessionId, supabase]);
@@ -127,6 +157,9 @@ export default function MobileSidecarPage({ params }) {
   async function startCamera(mode, isCancelled = () => false) {
     try {
       setError(null);
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Camera access requires HTTPS or a supported mobile browser.');
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
         streamRef.current = null;
@@ -144,6 +177,16 @@ export default function MobileSidecarPage({ params }) {
       if (isCancelled()) {
         stream.getTracks().forEach(t => t.stop());
         return;
+      }
+
+      const [videoTrack] = stream.getVideoTracks();
+      if (videoTrack) {
+        videoTrack.addEventListener('ended', () => {
+          if (!isCancelled()) {
+            setCameraActive(false);
+            setError('Mobile camera stream ended. Tap Retry or Flip Camera.');
+          }
+        });
       }
 
       streamRef.current = stream;

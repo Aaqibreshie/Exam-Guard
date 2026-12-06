@@ -34,6 +34,9 @@ export default function CreateExamPage() {
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
+      if (!user?.id) {
+        throw new Error('Your session expired. Please sign in again to create an exam.');
+      }
       
       // No longer prepending bracket tags to titles
       const formattedTitle = title;

@@ -896,7 +896,7 @@ describe('comprehensive regression fixes', () => {
     assert.match(cleanedParsed[1].starter_code, /^class MinStack \{/);
   });
 
-  it('executes JavaScript test cases safely in local Node VM without external network', () => {
+  it('executes sync and async JavaScript test cases safely in local Node VM without external network', async () => {
     const code = `
       function twoSum(nums, target) {
         const map = new Map();
@@ -908,7 +908,7 @@ describe('comprehensive regression fixes', () => {
         return [];
       }
     `;
-    const res = executeJavaScriptInVm(code, [
+    const res = await executeJavaScriptInVm(code, [
       { input: '[2, 7, 11, 15], 9', expected_output: '[0, 1]' },
       { input: '[3, 2, 4], 6', expected_output: '[1, 2]' },
     ]);
@@ -916,16 +916,41 @@ describe('comprehensive regression fixes', () => {
     assert.equal(res.total, 2);
     assert.equal(res.failed_tests.length, 0);
 
+    // Async JS function support & malformed non-object test case filtering
+    const asyncRes = await executeJavaScriptInVm(
+      'async function solution(n) { return n * 3; }',
+      [null, { input: '7', expected_output: '21' }]
+    );
+    assert.equal(asyncRes.passed, 1);
+
     // Timeout & sandbox isolation check (no access to Node process)
-    const escapeAttempt = executeJavaScriptInVm(
+    const escapeAttempt = await executeJavaScriptInVm(
       'function solve() { return typeof process; }',
       [{ input: '', expected_output: 'undefined' }]
     );
     assert.equal(escapeAttempt.passed, 1);
 
-    const infiniteLoop = executeJavaScriptInVm('while (true) {}', [], { timeoutMs: 80 });
+    const infiniteLoop = await executeJavaScriptInVm('while (true) {}', [], { timeoutMs: 80 });
     assert.equal(infiniteLoop.passed, 0);
     assert.match(infiniteLoop.error, /timed out/i);
+  });
+
+  it('ignores indented Python class methods and skips empty-input wrapper invocation', () => {
+    const pyClassCode = [
+      'class MinStack:',
+      '    def __init__(self):',
+      '        self.items = []',
+    ].join('\n');
+    assert.equal(detectPythonEntryFunctionName(pyClassCode), null);
+
+    const pyFnCode = 'def solution(arr, k=1):\n    return len(arr) + k\n';
+    assert.equal(detectPythonEntryFunctionName(pyFnCode), 'solution');
+
+    const compileOnlyReq = buildPistonExecutionRequest(pyFnCode, 'python', '');
+    assert.equal(compileOnlyReq.files[0].content, pyFnCode);
+
+    const testReq = buildPistonExecutionRequest(pyFnCode, 'python', '[1, 2, 3]');
+    assert.match(testReq.files[0].content, /__req_pos/);
   });
 
   it('maps Wandbox compile and runtime payloads to Piston telemetry shape', () => {

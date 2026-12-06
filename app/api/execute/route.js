@@ -20,7 +20,16 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { language, code, test_cases } = await req.json();
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
+    const { language, code, test_cases } = body;
 
     if (!language || !code) {
       return NextResponse.json({ error: 'Language and code are required' }, { status: 400 });
@@ -39,9 +48,13 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Maximum 25 test cases allowed per execution request' }, { status: 400 });
     }
 
+    if (Array.isArray(test_cases) && test_cases.some((tc) => !tc || typeof tc !== 'object' || Array.isArray(tc))) {
+      return NextResponse.json({ error: 'Each test case must be an object' }, { status: 400 });
+    }
+
     // Execute JavaScript locally in an isolated Node VM (instant, zero external API dependency)
     if (langKey === 'javascript') {
-      const vmResult = executeJavaScriptInVm(code, test_cases || []);
+      const vmResult = await executeJavaScriptInVm(code, test_cases || []);
       return NextResponse.json(vmResult);
     }
 

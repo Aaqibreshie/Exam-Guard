@@ -306,8 +306,11 @@ export default function StudentResults() {
                               {q.question_type === 'mcq' && Array.isArray(q.options) && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                   {q.options.map((opt, oIdx) => {
-                                    const isCorrectOpt = q.correct_answer && String(opt).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase();
-                                    const isStudentOpt = q.student_answer && String(opt).trim().toLowerCase() === String(q.student_answer).trim().toLowerCase();
+                                    const isCorrectOpt = Boolean(q.correct_answer) && String(opt).trim().toLowerCase() === String(q.correct_answer).trim().toLowerCase();
+                                    const isStudentOpt = Boolean(q.student_answer) && String(opt).trim().toLowerCase() === String(q.student_answer).trim().toLowerCase();
+                                    const isStudentVerifiedCorrect = isStudentOpt && (isCorrectOpt || (q.correct_answer === null && q.is_correct === true));
+                                    const isHighlightedGreen = isCorrectOpt || isStudentVerifiedCorrect;
+                                    const isHighlightedRed = isStudentOpt && !isHighlightedGreen;
 
                                     return (
                                       <div
@@ -315,24 +318,24 @@ export default function StudentResults() {
                                         style={{
                                           padding: '8px 12px',
                                           borderRadius: '8px',
-                                          background: isCorrectOpt ? '#ecfdf5' : isStudentOpt ? '#fff1f2' : '#ffffff',
-                                          border: `1px solid ${isCorrectOpt ? '#10b981' : isStudentOpt ? '#ef4444' : '#e2e8f0'}`,
+                                          background: isHighlightedGreen ? '#ecfdf5' : isHighlightedRed ? '#fff1f2' : '#ffffff',
+                                          border: `1px solid ${isHighlightedGreen ? '#10b981' : isHighlightedRed ? '#ef4444' : '#e2e8f0'}`,
                                           display: 'flex',
                                           justifyContent: 'space-between',
                                           alignItems: 'center',
                                           fontSize: '0.85rem'
                                         }}
                                       >
-                                        <span style={{ color: isCorrectOpt ? '#065f46' : isStudentOpt ? '#991b1b' : '#475569', fontWeight: isCorrectOpt || isStudentOpt ? 600 : 400 }}>
+                                        <span style={{ color: isHighlightedGreen ? '#065f46' : isHighlightedRed ? '#991b1b' : '#475569', fontWeight: isHighlightedGreen || isStudentOpt ? 600 : 400 }}>
                                           {String.fromCharCode(65 + oIdx)}. {opt}
                                         </span>
                                         <div style={{ display: 'flex', gap: '4px' }}>
-                                          {isStudentOpt && isCorrectOpt && (
+                                          {isStudentVerifiedCorrect && (
                                             <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '8px', background: '#059669', color: '#ffffff', fontWeight: 700 }}>
                                               ✓ Your Answer
                                             </span>
                                           )}
-                                          {isStudentOpt && !isCorrectOpt && (
+                                          {isHighlightedRed && (
                                             <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '8px', background: '#e11d48', color: '#ffffff', fontWeight: 700 }}>
                                               ✗ Your Answer
                                             </span>

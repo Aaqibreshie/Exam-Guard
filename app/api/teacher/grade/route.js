@@ -19,7 +19,15 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Forbidden: Teachers or admins only' }, { status: 403 });
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+    }
     const { submission_id, breakdown } = body;
 
     if (!submission_id || !breakdown || !Array.isArray(breakdown)) {
@@ -56,6 +64,18 @@ export async function POST(request) {
 
     if (qErr) throw qErr;
 
+    const { data: existingAnswers, error: ansFetchErr } = await adminSupabase
+      .from('answers')
+      .select('question_id, points_earned')
+      .eq('submission_id', submission_id);
+
+    if (ansFetchErr) throw ansFetchErr;
+
+    const existingPointsMap = new Map();
+    for (const ansRow of existingAnswers || []) {
+      existingPointsMap.set(ansRow.question_id, Math.max(0, Number(ansRow.points_earned) || 0));
+    }
+
     const questionPointsMap = new Map();
     for (const qRow of examQuestions || []) {
       questionPointsMap.set(qRow.id, Math.max(1, parseInt(qRow.points, 10) || 1));
@@ -76,7 +96,10 @@ export async function POST(request) {
     for (const [qId, maxPts] of questionPointsMap.entries()) {
       totalPossible += maxPts;
       const gradedItem = dedupedBreakdownMap.get(qId);
-      if (!gradedItem) continue;
+      if (!gradedItem) {
+        totalScore += Math.min(maxPts, existingPointsMap.get(qId) || 0);
+        continue;
+      }
 
       const rawEarned = Number(gradedItem.points_earned);
       const earned = Math.max(0, Math.min(maxPts, Number.isFinite(rawEarned) ? Math.round(rawEarned) : 0));
@@ -91,7 +114,9 @@ export async function POST(request) {
       });
     }
 
-    await saveAnswerBatch(adminSupabase, submission_id, rows, ['is_correct', 'points_earned']);
+    if (rows.length > 0) {
+      await saveAnswerBatch(adminSupabase, submission_id, rows, ['is_correct', 'points_earned']);
+    }
 
     const percentage = totalPossible > 0 ? Math.round(((totalScore / totalPossible) * 100) * 100) / 100 : 0;
 

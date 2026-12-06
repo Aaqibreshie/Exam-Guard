@@ -123,8 +123,12 @@ export default function PracticeIDEPage({ params }) {
           });
         }
       } else if (question.question_type === 'mcq') {
-        isCorrect = code.trim().toLowerCase() === String(question.correct_answer).trim().toLowerCase();
-        resultMsg = isCorrect ? 'Correct answer!' : 'Incorrect answer.';
+        if (!code || !code.trim()) {
+          throw new Error('Please select an option before submitting.');
+        }
+        const expectedOpt = question.correct_answer ? String(question.correct_answer).trim().toLowerCase() : '';
+        isCorrect = Boolean(expectedOpt) && code.trim().toLowerCase() === expectedOpt;
+        resultMsg = expectedOpt ? (isCorrect ? 'Correct answer!' : 'Incorrect answer.') : 'No answer key configured.';
         setFeedback({
           type: isCorrect ? 'success' : 'error',
           message: resultMsg,
@@ -132,8 +136,12 @@ export default function PracticeIDEPage({ params }) {
           memoryMb
         });
       } else {
-        isCorrect = code.trim().toLowerCase() === String(question.correct_answer).trim().toLowerCase();
-        resultMsg = isCorrect ? 'Correct answer!' : 'Incorrect answer.';
+        if (!code || !code.trim()) {
+          throw new Error('Please enter your answer before submitting.');
+        }
+        const expectedShort = question.correct_answer ? String(question.correct_answer).trim().toLowerCase() : '';
+        isCorrect = Boolean(expectedShort) && code.trim().toLowerCase() === expectedShort;
+        resultMsg = expectedShort ? (isCorrect ? 'Correct answer!' : 'Incorrect answer.') : 'No model answer configured.';
         setFeedback({
           type: isCorrect ? 'success' : 'error',
           message: resultMsg,
@@ -148,13 +156,16 @@ export default function PracticeIDEPage({ params }) {
         (!Array.isArray(question.test_cases) || question.test_cases.length === 0);
 
       if (userId && !isUngradedPractice) {
-        await supabase.from('practice_attempts').insert([{
+        const { error: insertErr } = await supabase.from('practice_attempts').insert([{
           student_id: userId,
           question_id: qId,
           code_submitted: code,
           is_correct: isCorrect,
           runtime_ms: runtime || 0
         }]);
+        if (insertErr) {
+          console.warn('Could not save practice attempt:', insertErr.message);
+        }
       }
 
     } catch (err) {

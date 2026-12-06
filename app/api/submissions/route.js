@@ -81,17 +81,25 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
     const { exam_id, passcode, verify_only = false } = body;
     if (!exam_id) return NextResponse.json({ error: 'exam_id required' }, { status: 400 });
 
     const { data: exam, error: examError } = await adminSupabase
       .from('exams')
-      .select('id, is_published, start_time, end_time, passcode, access_type, allowed_batch')
+      .select('id, title, is_published, start_time, end_time, passcode, access_type, allowed_batch')
       .eq('id', exam_id)
       .single();
 
-    if (examError || !exam?.is_published) {
+    if (examError || !exam?.is_published || exam.title?.startsWith('[Archived]')) {
       return NextResponse.json({ error: 'Exam not found or not published' }, { status: 404 });
     }
 

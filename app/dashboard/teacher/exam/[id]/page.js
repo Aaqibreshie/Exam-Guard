@@ -351,7 +351,8 @@ export default function TeacherExamDetailPage({ params }) {
       if (examErr) throw examErr;
 
       if (accessType === 'selected') {
-        await supabase.from('exam_candidates').delete().eq('exam_id', id);
+        const { error: delErr } = await supabase.from('exam_candidates').delete().eq('exam_id', id);
+        if (delErr) throw delErr;
         
         if (selectedCandidateIds.size > 0) {
           const candidateRecords = Array.from(selectedCandidateIds).map(student_id => ({
@@ -413,9 +414,12 @@ export default function TeacherExamDetailPage({ params }) {
       let validTestCases = [];
 
       if (qType === 'mcq') {
-        options = mcqOptions;
-        correctAnswer = mcqOptions[mcqCorrect];
-        if (options.some(o => !o.trim())) throw new Error("All 4 MCQ options must be filled.");
+        const selectedRaw = String(mcqOptions[mcqCorrect] ?? '').trim();
+        const filledOptions = mcqOptions.map(o => o.trim()).filter(Boolean);
+        if (filledOptions.length < 2) throw new Error("MCQ requires at least 2 non-empty options.");
+        if (!selectedRaw) throw new Error("Please select a non-empty option as the correct answer.");
+        options = filledOptions;
+        correctAnswer = selectedRaw;
       } else if (qType === 'short_answer') {
         correctAnswer = shortAnswerCorrect.trim();
         if (!correctAnswer) throw new Error("Please specify the correct answer for automated scoring.");
@@ -527,6 +531,23 @@ export default function TeacherExamDetailPage({ params }) {
     setQPoints(1);
   };
 
+  const normalizeOptionArray = (raw) => {
+    if (Array.isArray(raw)) return raw.map(String);
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.map(String);
+        if (parsed && typeof parsed === 'object') return Object.values(parsed).map(String);
+      } catch {
+        return [];
+      }
+    }
+    if (raw && typeof raw === 'object' && !raw.is_coding && !raw.language) {
+      return Object.values(raw).map(String);
+    }
+    return [];
+  };
+
   const handleEditQuestionClick = (q) => {
     setEditingQuestionId(q.id);
     setActiveTab('questions');
@@ -536,10 +557,13 @@ export default function TeacherExamDetailPage({ params }) {
     setQPoints(q.points || 1);
     
     if (q.question_type === 'mcq' && q.options) {
-      const opts = [...q.options];
-      while (opts.length < 4) opts.push('');
-      setMcqOptions(opts.slice(0, 4));
-      setMcqCorrect(Math.max(0, q.options.indexOf(q.correct_answer)));
+      const opts = normalizeOptionArray(q.options);
+      const minBoxes = Math.max(4, opts.length);
+      while (opts.length < minBoxes) opts.push('');
+      setMcqOptions(opts);
+      const targetAns = String(q.correct_answer || '').trim().toLowerCase();
+      const matchedIdx = opts.findIndex(o => o.trim().toLowerCase() === targetAns);
+      setMcqCorrect(matchedIdx >= 0 ? matchedIdx : 0);
     } else {
       setMcqOptions(['', '', '', '']);
       setMcqCorrect(0);
@@ -1264,14 +1288,14 @@ Points: 2`);
                           />
                           <input 
                             type="text" 
-                            required 
+                            required={i < 2} 
                             value={opt} 
                             onChange={(e) => {
                               const newOpts = [...mcqOptions];
                               newOpts[i] = e.target.value;
                               setMcqOptions(newOpts);
                             }}
-                            placeholder={`Option ${String.fromCharCode(65 + i)}`}
+                            placeholder={`Option ${String.fromCharCode(65 + i)}${i >= 2 ? ' (optional)' : ''}`}
                             className="form-input"
                             style={{ padding: '10px 14px' }}
                           />
@@ -1556,9 +1580,9 @@ Points: 2`);
                       {q.question_text}
                     </p>
                     
-                    {q.question_type === 'mcq' && q.options && (
+                    {q.question_type === 'mcq' && normalizeOptionArray(q.options).length > 0 && (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
-                        {q.options.map((opt, j) => {
+                        {normalizeOptionArray(q.options).map((opt, j) => {
                           const isCorrect = opt === q.correct_answer;
                           return (
                             <div key={j} style={{ 

@@ -162,7 +162,12 @@ CREATE POLICY "Allow authenticated users to read profiles" ON public.profiles
   FOR SELECT TO authenticated USING (true);
 
 CREATE POLICY "Users can update own profile" ON public.profiles
-  FOR UPDATE TO authenticated USING (auth.uid() = id);
+  FOR UPDATE TO authenticated
+  USING (auth.uid() = id)
+  WITH CHECK (
+    auth.uid() = id
+    AND role = (SELECT p.role FROM public.profiles p WHERE p.id = auth.uid())
+  );
 
 CREATE POLICY "Users can insert own profile" ON public.profiles
   FOR INSERT TO authenticated WITH CHECK (auth.uid() = id);
@@ -238,18 +243,24 @@ CREATE POLICY "Teachers view cheat logs" ON public.cheat_logs
 -- ============================================
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
+DECLARE
+  safe_role TEXT;
 BEGIN
+  safe_role := CASE
+    WHEN NEW.raw_user_meta_data->>'role' = 'teacher' THEN 'teacher'
+    ELSE 'student'
+  END;
+
   INSERT INTO public.profiles (id, full_name, role, subject, batch)
   VALUES (
     NEW.id,
     COALESCE(NEW.raw_user_meta_data->>'full_name', 'Unknown'),
-    COALESCE(NEW.raw_user_meta_data->>'role', 'student'),
+    safe_role,
     NEW.raw_user_meta_data->>'subject',
     COALESCE(NEW.raw_user_meta_data->>'batch', 'Batch 1 (Morning)')
   )
   ON CONFLICT (id) DO UPDATE
   SET full_name = EXCLUDED.full_name,
-      role = EXCLUDED.role,
       subject = EXCLUDED.subject,
       batch = COALESCE(EXCLUDED.batch, profiles.batch);
   RETURN NEW;

@@ -137,14 +137,20 @@ export default function StudentExamList({ exams = [], submissions = [], userBatc
             const isTaken = submission && (submission.status === 'submitted' || submission.status === 'expelled');
             const isExpelled = submission?.status === 'expelled';
             
-            const isCoding = exam.title?.toLowerCase().includes('coding') || exam.description?.toLowerCase().includes('coding');
-            const isHybrid = exam.title?.toLowerCase().includes('hybrid') || exam.description?.toLowerCase().includes('hybrid');
+            const qTypes = Array.isArray(exam.questions)
+              ? exam.questions.map((q) => String(q?.question_type || '').toLowerCase())
+              : [];
+            const hasCodingQ = qTypes.some((t) => t === 'coding' || t === 'project');
+            const hasTheoryQ = qTypes.some((t) => t === 'mcq' || t === 'short_answer');
+            const isHybrid = (hasCodingQ && hasTheoryQ) || exam.title?.toLowerCase().includes('hybrid') || exam.description?.toLowerCase().includes('hybrid');
+            const isCoding = !isHybrid && (hasCodingQ || exam.title?.toLowerCase().includes('coding') || exam.description?.toLowerCase().includes('coding'));
             
             let timeStatus = 'Live Now';
-            const now = new Date();
-            if (exam.start_time && exam.end_time) {
-              if (now < new Date(exam.start_time)) timeStatus = 'Coming Soon';
-              else if (now > new Date(exam.end_time)) timeStatus = 'Closed';
+            const now = Date.now();
+            if (exam.start_time && now < new Date(exam.start_time).getTime()) {
+              timeStatus = 'Coming Soon';
+            } else if (exam.end_time && now > new Date(exam.end_time).getTime()) {
+              timeStatus = 'Closed';
             }
 
             return (

@@ -7,7 +7,15 @@ import { validatePublicSignupRole } from '@/lib/submission-guard';
 
 export async function POST(request) {
   try {
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+    }
     const { email, fullName, password, role, subject, batch, inviteCode } = body;
 
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -75,6 +83,7 @@ export async function POST(request) {
         console.warn('Supabase auth note:', signUpError.message);
         if (msgLower.includes('already registered') || msgLower.includes('already exists')) {
           let isAlreadyConfirmed = false;
+          let unconfirmedUserId = null;
           if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
             try {
               const { getAdminClient } = await import('@/lib/server-auth');
@@ -85,9 +94,21 @@ export async function POST(request) {
                 const found = users.find((u) => u.email?.toLowerCase() === cleanEmail);
                 if (found) {
                   isAlreadyConfirmed = Boolean(found.email_confirmed_at);
+                  if (!isAlreadyConfirmed) unconfirmedUserId = found.id;
                   break;
                 }
                 if (users.length < 200) break;
+              }
+              if (unconfirmedUserId) {
+                await adminSupabase.auth.admin.updateUserById(unconfirmedUserId, {
+                  password,
+                  user_metadata: {
+                    full_name: fullName?.trim() || 'User',
+                    role: safeRole,
+                    subject: safeRole === 'student' ? subject : null,
+                    batch: safeRole === 'student' ? batch : null,
+                  },
+                });
               }
             } catch (_) {}
           }

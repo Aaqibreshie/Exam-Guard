@@ -241,10 +241,13 @@ export default function QuestionBankPage() {
     let validTestCases = [];
 
     if (qType === 'mcq') {
-      const filledOptions = qOptions.filter(o => o.trim() !== '');
+      const filledOptions = qOptions.map(o => o.trim()).filter(o => o !== '');
       if (filledOptions.length < 2) throw new Error("MCQ needs at least 2 options.");
-      if (!qAnswer) throw new Error("Please select the correct answer.");
+      if (!qAnswer || !filledOptions.includes(qAnswer.trim())) {
+        throw new Error("Please select one of the provided options as the correct answer.");
+      }
       finalOptions = filledOptions;
+      setQAnswer(qAnswer.trim());
     } else if (qType === 'coding' || qType === 'project') {
       finalOptions = { language: qLanguage };
       validTestCases = qTestCases
@@ -275,8 +278,16 @@ export default function QuestionBankPage() {
     setAddLoading(true);
 
     try {
+      let resolvedUid = userId;
+      if (!resolvedUid) {
+        const { data: { user } } = await supabase.auth.getUser();
+        resolvedUid = user?.id || null;
+        if (resolvedUid) setUserId(resolvedUid);
+      }
+      if (!resolvedUid) throw new Error('Session expired. Please sign in again.');
+
       const newQ = {
-        created_by: userId,
+        created_by: resolvedUid,
         ...buildQuestionPayload(),
       };
 
@@ -524,7 +535,15 @@ export default function QuestionBankPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '20px', marginBottom: '20px' }}>
               <div className="form-group">
                 <label className="form-label">Type</label>
-                <select className="form-select" value={qType} onChange={e => setQType(e.target.value)}>
+                <select
+                  className="form-select"
+                  value={qType}
+                  onChange={e => {
+                    const nextType = e.target.value;
+                    setQType(nextType);
+                    setQAnswer('');
+                  }}
+                >
                   <option value="mcq">Multiple Choice</option>
                   <option value="short_answer">Short Answer</option>
                   <option value="coding">Live Coding (Multi-Language)</option>

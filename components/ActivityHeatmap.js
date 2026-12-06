@@ -13,7 +13,10 @@ export default function ActivityHeatmap({ activityData = [] }) {
     const counts = {};
     let total = 0;
     activityData.forEach(d => {
-      const dateStr = new Date(d).toISOString().split('T')[0];
+      if (!d) return;
+      const parsedDate = new Date(d);
+      if (Number.isNaN(parsedDate.getTime())) return;
+      const dateStr = parsedDate.toISOString().split('T')[0];
       counts[dateStr] = (counts[dateStr] || 0) + 1;
       total++;
     });

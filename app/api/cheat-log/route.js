@@ -134,16 +134,22 @@ export async function POST(request) {
 
     const shouldIncrement = SEVERE_EVENTS.has(event_type) ? true : Boolean(increment_warning);
 
-    let newWarningCount = submission.warning_count || 0;
+    let rawWarningCount = submission.warning_count;
+    let newWarningCount = rawWarningCount || 0;
     if (shouldIncrement) {
       let currentCount = newWarningCount;
       for (let attempt = 0; attempt < 5; attempt++) {
         const nextVal = currentCount + 1;
-        const { data: casUpdated, error: casErr } = await adminSupabase
+        let casQuery = adminSupabase
           .from('submissions')
           .update({ warning_count: nextVal })
-          .eq('id', submission_id)
-          .eq('warning_count', currentCount)
+          .eq('id', submission_id);
+
+        casQuery = (rawWarningCount === null || rawWarningCount === undefined)
+          ? casQuery.is('warning_count', null)
+          : casQuery.eq('warning_count', rawWarningCount);
+
+        const { data: casUpdated, error: casErr } = await casQuery
           .select('warning_count')
           .maybeSingle();
 
@@ -159,7 +165,8 @@ export async function POST(request) {
           .single();
 
         if (!latestSub) break;
-        currentCount = latestSub.warning_count || 0;
+        rawWarningCount = latestSub.warning_count;
+        currentCount = rawWarningCount || 0;
         newWarningCount = currentCount;
       }
     }

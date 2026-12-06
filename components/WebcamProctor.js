@@ -63,6 +63,10 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
 
     visionRef.current = vision;
     const result = await vision.start(videoRef.current);
+    if (result?.aborted) {
+      setIsRetrying(false);
+      return;
+    }
     if (!result?.success) {
       const msg = result?.message || 'Camera permission denied or unavailable.';
       setHasCameraError(true);

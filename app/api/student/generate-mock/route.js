@@ -6,7 +6,15 @@ export async function POST(request) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+    }
     const {
       topic = 'js',
       customTopic = '',
@@ -22,9 +30,12 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Unauthorized: Please log in to generate mock exams.' }, { status: 401 });
     }
 
-    const targetCount = Math.max(1, Math.min(15, parseInt(count) || 5));
-    const activeTopic = (customTopic && customTopic.trim()) ? customTopic.trim() : topic;
-    const apiKey = (userApiKey && userApiKey.trim()) || process.env.GEMINI_API_KEY;
+    const safeTopic = typeof topic === 'string' && topic.trim() ? topic.trim() : 'js';
+    const safeCustomTopic = typeof customTopic === 'string' ? customTopic.trim() : '';
+    const safeApiKeyInput = typeof userApiKey === 'string' ? userApiKey.trim() : '';
+    const targetCount = Math.max(1, Math.min(15, parseInt(count, 10) || 5));
+    const activeTopic = safeCustomTopic || safeTopic;
+    const apiKey = safeApiKeyInput || process.env.GEMINI_API_KEY;
 
     let mockQuestions = [];
 
@@ -876,11 +887,12 @@ function shuffleArray(arr) {
 }
 
 function getTopicTitle(topic) {
-  const t = String(topic).toLowerCase();
+  const safe = typeof topic === 'string' && topic.trim() ? topic.trim() : 'General';
+  const t = safe.toLowerCase();
   if (t === 'mern') return 'MERN Full-Stack Engineering';
   if (t === 'git') return 'Git, GitHub & DevOps';
   if (t === 'js' || t === 'javascript') return 'Modern JavaScript & Algorithms';
   if (t === 'dsa') return 'Data Structures & Algorithms';
   if (t === 'python' || t === 'py') return 'Python Programming & Problem Solving';
-  return topic.charAt(0).toUpperCase() + topic.slice(1);
+  return safe.charAt(0).toUpperCase() + safe.slice(1);
 }

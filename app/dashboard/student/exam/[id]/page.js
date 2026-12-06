@@ -350,6 +350,8 @@ export default function TakeExamPage({ params }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examStarted, isCompleted, hasTimerValue, isTimeUp]);
 
+  const preflightUnmountedRef = useRef(false);
+
   const stopPreflightStream = () => {
     if (preflightStreamRef.current) {
       preflightStreamRef.current.getTracks().forEach(t => t.stop());
@@ -376,6 +378,11 @@ export default function TakeExamPage({ params }) {
         audio: false
       });
 
+      if (preflightUnmountedRef.current) {
+        stream.getTracks().forEach(t => t.stop());
+        return false;
+      }
+
       const [track] = stream.getVideoTracks();
       if (!track || track.readyState !== 'live') {
         stream.getTracks().forEach(t => t.stop());
@@ -390,6 +397,7 @@ export default function TakeExamPage({ params }) {
       setCameraCheckStatus('granted');
       return true;
     } catch (err) {
+      if (preflightUnmountedRef.current) return false;
       const isDenied = err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError';
       setCameraCheckStatus('denied');
       setCameraCheckError(
@@ -442,7 +450,9 @@ export default function TakeExamPage({ params }) {
   }, [exam, examStarted, isCompleted]);
 
   useEffect(() => {
+    preflightUnmountedRef.current = false;
     return () => {
+      preflightUnmountedRef.current = true;
       stopPreflightStream();
       if (autoSaveTimeoutRef.current) {
         clearTimeout(autoSaveTimeoutRef.current);
@@ -781,6 +791,18 @@ export default function TakeExamPage({ params }) {
       setIsSubmitting(false);
     }
   };
+
+  // Automatic retry every 5s if timer expired (00:00) and auto-submit failed transiently
+  useEffect(() => {
+    if (!examStarted || isCompleted || !isTimeUp) return;
+    const retryId = setInterval(() => {
+      if (!isCompleted && !isSubmittingRef.current) {
+        submitExamData(true, false);
+      }
+    }, 5000);
+    return () => clearInterval(retryId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examStarted, isCompleted, isTimeUp]);
 
   // Render Loading or Error
   if (!exam) {
@@ -1568,7 +1590,7 @@ export default function TakeExamPage({ params }) {
               {/* MCQ Options Form */}
               {currentQ.question_type === 'mcq' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {currentQ.options?.map((opt, oIdx) => {
+                  {(Array.isArray(currentQ.options) ? currentQ.options : []).map((opt, oIdx) => {
                     const isSelected = answers[currentQ.id] === opt;
                     return (
                       <label

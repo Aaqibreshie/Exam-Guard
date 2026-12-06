@@ -5,8 +5,16 @@ import { verifyStoredOtp } from '@/lib/otp-store';
 
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { email, otp, password } = body;
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+    }
+    const { email, otp, password, inviteCode } = body;
 
     const cleanEmail = String(email || '').trim().toLowerCase();
     const cleanOtp = String(otp || '').trim();
@@ -46,8 +54,10 @@ export async function POST(request) {
 
     const userData = storeResult.data || {};
     const meta = supabaseUser?.user_metadata || {};
+    const configuredInvite = String(process.env.TEACHER_INVITE_CODE || '').trim();
+    const inviteMatches = !configuredInvite || String(inviteCode || '').trim() === configuredInvite;
     const allowTeacherViaSupabaseMeta =
-      supabaseVerified && !process.env.TEACHER_INVITE_CODE && String(meta.role || '').toLowerCase() === 'teacher';
+      supabaseVerified && inviteMatches && String(meta.role || '').toLowerCase() === 'teacher';
     const allowTeacherFromOtpStore =
       storeResult.valid && String(userData.role || '').toLowerCase() === 'teacher';
     const role = (allowTeacherFromOtpStore || allowTeacherViaSupabaseMeta) ? 'teacher' : 'student';
@@ -84,13 +94,30 @@ export async function POST(request) {
           if (matchingUser || users.length < 200) break;
         }
         if (matchingUser) {
+          const wasConfirmed = Boolean(matchingUser.email_confirmed_at);
           await adminSupabase.auth.admin.updateUserById(matchingUser.id, { email_confirm: true });
-          const { data: retryData } = await supabase.auth.signInWithPassword({
+          const { data: retryData, error: retryErr } = await supabase.auth.signInWithPassword({
             email: cleanEmail,
             password
           });
-          authUser = retryData?.user || matchingUser;
+          if (retryErr || !retryData?.user) {
+            if (!wasConfirmed) {
+              try {
+                await adminSupabase.auth.admin.updateUserById(matchingUser.id, { email_confirm: false });
+              } catch (_) {}
+            }
+            return NextResponse.json(
+              { error: 'Invalid password for this account. Please use the password entered during signup.' },
+              { status: 401 }
+            );
+          }
+          authUser = retryData.user;
         }
+      } else if (signInErr) {
+        return NextResponse.json(
+          { error: signInErr.message || 'Invalid email or password.' },
+          { status: 401 }
+        );
       }
     }
 

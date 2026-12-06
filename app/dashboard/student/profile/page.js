@@ -300,7 +300,7 @@ export default function StudentProfilePage() {
                               background: isExpelled ? 'var(--accent-red-light)' : 'var(--accent-emerald-light)',
                               color: isExpelled ? 'var(--accent-red)' : 'var(--accent-emerald)'
                             }}>
-                              {sub.status.toUpperCase()}
+                              {sub.status ? sub.status.toUpperCase() : 'UNKNOWN'}
                             </span>
                           </td>
                           <td style={{ padding: '16px 12px', color: '#0f172a', fontWeight: 800 }}>
@@ -309,15 +309,17 @@ export default function StudentProfilePage() {
                               : sub.status === 'in_progress'
                                 ? 'In Progress'
                                 : (sub.score !== null && sub.score !== undefined
-                                    ? `${sub.score}/${sub.total_possible || sub.exams?.total_marks || 100}`
+                                    ? `${sub.score}/${sub.total_possible ?? sub.exams?.total_marks ?? 0}`
                                     : 'Pending')}
                           </td>
                           <td style={{ padding: '16px 12px', textAlign: 'right' }}>
                             <Link 
-                              href={`/dashboard/student/results?exam=${sub.exam_id}`} 
+                              href={sub.status === 'in_progress'
+                                ? `/dashboard/student/exam/${sub.exam_id}`
+                                : `/dashboard/student/results?exam=${sub.exam_id}`} 
                               style={{ color: 'var(--primary)', textDecoration: 'none', fontSize: '0.9rem', fontWeight: 700 }}
                             >
-                              View Details →
+                              {sub.status === 'in_progress' ? 'Resume Exam →' : 'View Details →'}
                             </Link>
                           </td>
                         </tr>
