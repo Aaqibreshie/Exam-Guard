@@ -865,5 +865,32 @@ describe('comprehensive regression fixes', () => {
       () => autoDetectAndParse('[ { "id": 1, "title": "Two Sum" '),
       /Invalid JSON format/
     );
+
+    const googleAiCopyJson = [
+      '[',
+      '  {',
+      '    "id": 16,',
+      '    "leetcodeNumber": 20,',
+      'Use code with caution.',
+      '    "title": "Valid Parentheses",',
+      '    "category": "Stack",',
+      '    "problem": "Given a string s, determine if valid.",',
+      '    "solutionJS": "function isValid(s) { return true; }"',
+      '  },',
+      '  {',
+      '    "id": 17,',
+      '    "title": "Min Stack",',
+      '    "category": "Stack",',
+      '    "problem": "Design a stack supporting getMin.",',
+      '    "solutionJS": "class MinStack { constructor() {} }"',
+      '  }',
+      ']',
+    ].join('\n');
+
+    const cleanedParsed = autoDetectAndParse(googleAiCopyJson);
+    assert.equal(cleanedParsed.length, 2);
+    assert.equal(cleanedParsed[0].question_type, 'coding');
+    assert.equal(cleanedParsed[0].subject, 'Stack');
+    assert.match(cleanedParsed[1].starter_code, /^class MinStack \{/);
   });
 });
