@@ -1770,7 +1770,7 @@ export default function TakeExamPage({ params }) {
         <div style={{
           position: 'fixed',
           bottom: '24px',
-          right: '24px',
+          left: '24px',
           background: '#fff1f2',
           border: '1px solid #fecdd3',
           padding: '16px 20px',

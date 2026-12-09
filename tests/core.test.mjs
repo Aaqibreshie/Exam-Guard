@@ -975,4 +975,52 @@ describe('comprehensive regression fixes', () => {
     assert.equal(failDetails.ok, false);
     assert.match(failDetails.error, /expected ;/);
   });
+
+  it('detects centered desk-distance faces with warm wall edges while rejecting empty flat surfaces', () => {
+    const proctor = new VisionProctor();
+    const width = 160;
+    const height = 120;
+    const makeFrame = (pixelFn) => {
+      const buf = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const idx = (y * width + x) * 4;
+          const [r, g, b] = pixelFn(x, y);
+          buf[idx] = r;
+          buf[idx + 1] = g;
+          buf[idx + 2] = b;
+          buf[idx + 3] = 255;
+        }
+      }
+      return buf;
+    };
+
+    // Centered face (~26x28px) with eye/shadow contrast plus a warm wood edge on far right
+    const faceStats = proctor._analyzeFrameIntegrity(
+      makeFrame((x, y) => {
+        if (x >= 68 && x <= 90 && y >= 42 && y <= 68) {
+          if (y >= 50 && y <= 53 && ((x >= 72 && x <= 76) || (x >= 82 && x <= 86))) {
+            return [65, 45, 38]; // eye shadows
+          }
+          return (x + y) % 4 === 0 ? [155, 118, 96] : [188, 146, 120];
+        }
+        if (x > 142 && y > 80) return [192, 152, 124]; // warm wall strip on edge
+        return [215, 222, 228];
+      }),
+      width,
+      height
+    );
+    assert.equal(faceStats.isObstructed, false);
+    const faces = proctor._fallbackDetectFace(faceStats);
+    assert.equal(faces.length, 1);
+    assert.ok(faces[0].x >= 40 && faces[0].x <= 95);
+
+    // Uniform flat beige wall with zero facial feature contrast must return 0 faces
+    const wallStats = proctor._analyzeFrameIntegrity(
+      makeFrame(() => [190, 150, 122]),
+      width,
+      height
+    );
+    assert.deepEqual(proctor._fallbackDetectFace(wallStats), []);
+  });
 });
