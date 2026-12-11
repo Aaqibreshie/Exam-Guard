@@ -1170,4 +1170,67 @@ describe('comprehensive regression fixes', () => {
     assert.equal(statuses.at(-1).isObstructed, undefined);
     assert.equal(statuses.at(-1).isFocused, true);
   });
+
+  it('deduplicates nested/low-confidence BlazeFace boxes and requires sustained multi-face duration', async () => {
+    const proctor = new VisionProctor({ multiFaceThresholdSec: 0.05 });
+
+    // Real student face + enclosing low-confidence ghost box from BlazeFace (exact ev_azhar1 geometry)
+    const dedupedGhost = proctor._deduplicateFaces([
+      { x: 63, y: 63, width: 34, height: 34, score: 0.854 },
+      { x: 0, y: 0, width: 98, height: 98, score: 0.508 },
+      { x: 20, y: 40, width: 25, height: 25, score: 0.54 }, // hand artifact < 0.65
+    ]);
+    assert.equal(dedupedGhost.length, 1);
+    assert.equal(dedupedGhost[0].x, 63);
+
+    // Two distinct, high-confidence non-overlapping real faces are preserved
+    const twoRealFaces = proctor._deduplicateFaces([
+      { x: 60, y: 45, width: 34, height: 34, score: 0.91 },
+      { x: 112, y: 38, width: 28, height: 28, score: 0.78 },
+    ]);
+    assert.equal(twoRealFaces.length, 2);
+
+    // Transient 1-frame multi-face does not trigger violation immediately when threshold > 0
+    const violations = [];
+    const multiProctor = new VisionProctor({
+      multiFaceThresholdSec: 1.6,
+      onViolation: (type, details) => violations.push({ type, details }),
+    });
+    const width = 160;
+    const height = 120;
+    const buf = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const c = (((x >> 2) + (y >> 2)) % 2 === 0) ? 70 : 185;
+        buf[i] = c; buf[i + 1] = c; buf[i + 2] = c; buf[i + 3] = 255;
+      }
+    }
+    multiProctor.isRunning = true;
+    multiProctor.canvas = { width, height };
+    multiProctor.ctx = { drawImage: () => {}, getImageData: () => ({ data: buf }) };
+    multiProctor.videoTrack = { readyState: 'live', muted: false };
+    multiProctor.videoElement = { readyState: 2 };
+    multiProctor.lastCentroid = { x: 0.95, y: 0.5, timestamp: Date.now() - 200 };
+    multiProctor.hasInitializedSmoothing = true;
+    multiProctor.mpFaceDetector = {
+      detect: () => ({
+        detections: [
+          { boundingBox: { originX: 25, originY: 40, width: 30, height: 30 }, categories: [{ score: 0.9 }] },
+          { boundingBox: { originX: 105, originY: 40, width: 30, height: 30 }, categories: [{ score: 0.85 }] },
+        ],
+      }),
+      close: () => {},
+    };
+
+    await multiProctor._processFrame();
+    assert.equal(violations.length, 0);
+    assert.equal(multiProctor.lastCentroid, null);
+
+    // Once sustained past threshold, multi-face violation fires cleanly
+    multiProctor.multiFaceStartTime = Date.now() - 2000;
+    await multiProctor._processFrame();
+    assert.equal(violations.length, 1);
+    assert.equal(violations[0].type, 'multiple_faces_detected');
+  });
 });
