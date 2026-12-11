@@ -1116,4 +1116,58 @@ describe('comprehensive regression fixes', () => {
     assert.equal(proctor.absentStartTime, null);
     assert.equal(proctor.hasLoggedAbsent, false);
   });
+
+  it('does not false-trigger camera_obstructed in well-lit warm/beige rooms with high contrast', async () => {
+    const violations = [];
+    const statuses = [];
+    const proctor = new VisionProctor({
+      obstructedThresholdSec: 0,
+      onViolation: (type, details) => violations.push({ type, details }),
+      onStatusUpdate: (s) => statuses.push(s),
+    });
+    const width = 160;
+    const height = 120;
+    const buf = new Uint8ClampedArray(width * height * 4);
+    // Warm cream/beige walls + dark ceiling monitor/hoodie contrast (high lumaStdDev, high skinRatio, moderate edgeEnergy)
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        if (y > 85 || (x > 95 && x < 140 && y < 35)) {
+          // Dark jacket / monitor
+          buf[i] = 28; buf[i + 1] = 26; buf[i + 2] = 25;
+        } else {
+          // Smooth warm cream wall matching YCbCr skin band with slight gradient
+          buf[i] = 210; buf[i + 1] = 200; buf[i + 2] = 180;
+        }
+        buf[i + 3] = 255;
+      }
+    }
+
+    const stats = proctor._analyzeFrameIntegrity(buf, width, height);
+    assert.equal(stats.isObstructed, false);
+
+    let mpCalled = false;
+    proctor.isRunning = true;
+    proctor.canvas = { width, height };
+    proctor.ctx = {
+      drawImage: () => {},
+      getImageData: () => ({ data: buf }),
+    };
+    proctor.videoTrack = { readyState: 'live', muted: false };
+    proctor.videoElement = { readyState: 2 };
+    proctor.mpFaceDetector = {
+      detect: () => {
+        mpCalled = true;
+        return { detections: [{ boundingBox: { originX: 60, originY: 38, width: 38, height: 42 } }] };
+      },
+      close: () => {},
+    };
+
+    await proctor._processFrame();
+    assert.equal(mpCalled, true);
+    assert.equal(violations.length, 0);
+    assert.equal(statuses.at(-1).faceCount, 1);
+    assert.equal(statuses.at(-1).isObstructed, undefined);
+    assert.equal(statuses.at(-1).isFocused, true);
+  });
 });
