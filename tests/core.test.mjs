@@ -1233,4 +1233,102 @@ describe('comprehensive regression fixes', () => {
     assert.equal(violations.length, 1);
     assert.equal(violations[0].type, 'multiple_faces_detected');
   });
+
+  it('detects centered sideways head turns and phone/hand landmark occlusions while passing frontal gaze', async () => {
+    const violations = [];
+    const statuses = [];
+    const proctor = new VisionProctor({
+      lookAwayThresholdSec: 0.05,
+      onViolation: (type, details) => violations.push({ type, details }),
+      onStatusUpdate: (s) => statuses.push(s),
+    });
+
+    // Frontal seated face landmarks (based on real BlazeFace output)
+    const frontal = proctor._analyzeHeadPose({
+      x: 70, y: 64, width: 35, height: 35, score: 0.85,
+      keypoints: [
+        { x: 0.509, y: 0.625 }, // rightEye
+        { x: 0.601, y: 0.628 }, // leftEye
+        { x: 0.556, y: 0.698 }, // nose
+        { x: 0.554, y: 0.756 }, // mouth
+        { x: 0.455, y: 0.644 }, // rightEar
+        { x: 0.652, y: 0.649 }, // leftEar
+      ],
+    }, 160, 120);
+    assert.equal(frontal.isFrontal, true);
+    assert.equal(frontal.direction, 'center');
+
+    // Centered head turned ~60 deg sideways (box still in center of webcam!)
+    const sideways = proctor._analyzeHeadPose({
+      x: 62, y: 44, width: 36, height: 36, score: 0.74,
+      keypoints: [
+        { x: 0.46, y: 0.49 },
+        { x: 0.52, y: 0.49 },
+        { x: 0.54, y: 0.56 }, // nose shifted past eye span
+        { x: 0.53, y: 0.63 },
+        { x: 0.39, y: 0.50 },
+        { x: 0.55, y: 0.51 },
+      ],
+    }, 160, 120);
+    assert.equal(sideways.isFrontal, false);
+    assert.equal(sideways.isSevereYaw, true);
+
+    // Partial face occluded by phone/hand (tc_phone geometry: earL crossed inside eyeL, low confidence)
+    const occluded = proctor._analyzeHeadPose({
+      x: 46, y: 48, width: 51, height: 51, score: 0.62,
+      keypoints: [
+        { x: 0.463, y: 0.498 },
+        { x: 0.575, y: 0.564 },
+        { x: 0.531, y: 0.627 },
+        { x: 0.485, y: 0.716 },
+        { x: 0.317, y: 0.494 },
+        { x: 0.562, y: 0.623 },
+      ],
+    }, 160, 120);
+    assert.equal(occluded.isFrontal, false);
+    assert.equal(occluded.isOccluded, true);
+
+    // End-to-end _processFrame with centered sideways profile triggers warning instead of Focused
+    const width = 160;
+    const height = 120;
+    const buf = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const c = (((x >> 2) + (y >> 2)) % 2 === 0) ? 70 : 185;
+        buf[i] = c; buf[i + 1] = c; buf[i + 2] = c; buf[i + 3] = 255;
+      }
+    }
+    proctor.isRunning = true;
+    proctor.canvas = { width, height };
+    proctor.ctx = { drawImage: () => {}, getImageData: () => ({ data: buf }) };
+    proctor.videoTrack = { readyState: 'live', muted: false };
+    proctor.videoElement = { readyState: 2 };
+    proctor.mpFaceDetector = {
+      detect: () => ({
+        detections: [{
+          boundingBox: { originX: 62, originY: 44, width: 36, height: 36 },
+          categories: [{ score: 0.74 }],
+          keypoints: [
+            { x: 0.46, y: 0.49 },
+            { x: 0.52, y: 0.49 },
+            { x: 0.54, y: 0.56 },
+            { x: 0.53, y: 0.63 },
+            { x: 0.39, y: 0.50 },
+            { x: 0.55, y: 0.51 },
+          ],
+        }],
+      }),
+      close: () => {},
+    };
+
+    await proctor._processFrame();
+    assert.equal(statuses.at(-1).isFocused, false);
+    assert.match(statuses.at(-1).statusText, /Head Off-Center/i);
+
+    proctor.headTurnStartTime = Date.now() - 200;
+    await proctor._processFrame();
+    assert.equal(violations.length, 1);
+    assert.equal(violations[0].type, 'severe_head_turn_detected');
+  });
 });

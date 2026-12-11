@@ -186,15 +186,19 @@ export default function WebcamProctor({ onViolation, isExamActive = true }) {
         fontWeight: 700,
         color: getStatusColor()
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
           <span style={{
             width: '8px',
             height: '8px',
             borderRadius: '50%',
             background: getStatusColor(),
-            display: 'inline-block'
+            display: 'inline-block',
+            flexShrink: 0
           }} />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '160px' }}>
+          <span
+            title={hasCameraError ? 'Camera Blocked' : proctorStatus.statusText}
+            style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}
+          >
             {hasCameraError ? 'Camera Blocked' : proctorStatus.statusText}
           </span>
         </div>
