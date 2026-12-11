@@ -11,6 +11,7 @@ import {
   buildPistonExecutionRequest,
   extractPistonRunDetails,
   mapWandboxToPistonResponse,
+  stripTopLevelJavaPublic,
 } from '../lib/code-harness.js';
 import { executeJavaScriptInVm } from '../lib/js-vm-runner.js';
 import { scoreAnswer, calculateExamScore } from '../lib/scoring.js';
@@ -38,6 +39,8 @@ import {
   parseEvidenceJpegDataUrl,
   deleteSubmissionEvidence,
   purgeExpiredEvidence,
+  resolveRetentionDays,
+  DEFAULT_RETENTION_DAYS,
 } from '../lib/evidence-storage.js';
 
 describe('code-harness', () => {
@@ -1022,5 +1025,95 @@ describe('comprehensive regression fixes', () => {
       height
     );
     assert.deepEqual(proctor._fallbackDetectFace(wallStats), []);
+  });
+
+  it('blocks VM prototype-chain Function RCE escapes and terminates async microtask loops', async () => {
+    const rceAttempt1 = await executeJavaScriptInVm(
+      "function solve() { return Object.constructor('return typeof process')(); }",
+      [{ input: '', expected_output: 'undefined' }]
+    );
+    assert.equal(rceAttempt1.passed, 0);
+    assert.match(rceAttempt1.failed_tests[0].actual_output, /Error:/);
+
+    const rceAttempt2 = await executeJavaScriptInVm(
+      "function solve() { return console.log.constructor('return process')(); }",
+      [{ input: '', expected_output: 'ok' }]
+    );
+    assert.equal(rceAttempt2.passed, 0);
+    assert.match(rceAttempt2.failed_tests[0].actual_output, /Error:/);
+
+    const asyncInfinite = await executeJavaScriptInVm(
+      'async function solution() { while (true) { await Promise.resolve(); } }',
+      [{ input: '', expected_output: '1' }],
+      { timeoutMs: 80 }
+    );
+    assert.equal(asyncInfinite.passed, 0);
+    assert.match(asyncInfinite.failed_tests[0].actual_output, /timed out/i);
+  });
+
+  it('handles Wandbox compiler warnings, Java comments/modifiers, and Python __future__/tuples cleanly', () => {
+    const warningOnly = mapWandboxToPistonResponse({
+      status: '0',
+      compiler_error: '',
+      compiler_message: 'warning: unused variable x [-Wunused-variable]',
+      program_output: '42\n',
+      program_error: '',
+    }, 30);
+    const warningDetails = extractPistonRunDetails(warningOnly, 30);
+    assert.equal(warningDetails.ok, true);
+    assert.equal(warningDetails.output, '42');
+
+    const cleanedJava = stripTopLevelJavaPublic(
+      '// public class FakeComment\npublic final class Solution {\n  public static class Node {}\n}'
+    );
+    assert.match(cleanedJava, /\/\/ public class FakeComment/);
+    assert.match(cleanedJava, /\bfinal class Solution\b/);
+    assert.match(cleanedJava, /\bpublic static class Node\b/);
+
+    const pyWithDocstring = [
+      'from __future__ import annotations',
+      '"""',
+      'def fake_helper(): pass',
+      '"""',
+      'def pair_sum(t):',
+      '    return t[0] + t[1]',
+    ].join('\n');
+    assert.equal(detectPythonEntryFunctionName(pyWithDocstring), 'pair_sum');
+
+    const pyReq = buildPistonExecutionRequest(pyWithDocstring, 'python', '(2, 3)', { isTestCase: true });
+    assert.ok(pyReq.files[0].content.startsWith('from __future__ import annotations\nimport json, inspect'));
+    assert.match(pyReq.files[0].content, /__is_multi = len\(__multi_arg\) > 1/);
+
+    const zeroArgPy = buildPistonExecutionRequest('def greet(): return "hi"', 'python', '', { isTestCase: true });
+    assert.match(zeroArgPy.files[0].content, /if __raw == '':\n\s+__res = __fn\(\)/);
+  });
+
+  it('safely defaults null, boolean, and empty evidence retention days to DEFAULT_RETENTION_DAYS', () => {
+    assert.equal(resolveRetentionDays(null), DEFAULT_RETENTION_DAYS);
+    assert.equal(resolveRetentionDays(undefined), DEFAULT_RETENTION_DAYS);
+    assert.equal(resolveRetentionDays(''), DEFAULT_RETENTION_DAYS);
+    assert.equal(resolveRetentionDays(false), DEFAULT_RETENTION_DAYS);
+    assert.equal(resolveRetentionDays('invalid'), DEFAULT_RETENTION_DAYS);
+    assert.equal(resolveRetentionDays(2), 7);
+    assert.equal(resolveRetentionDays(45), 45);
+  });
+
+  it('resets absentStartTime when VisionProctor detects camera obstruction', async () => {
+    const proctor = new VisionProctor();
+    proctor.isRunning = true;
+    proctor.absentStartTime = Date.now() - 4000;
+    proctor.hasLoggedAbsent = true;
+    proctor.canvas = { width: 8, height: 8 };
+    const darkPixels = new Uint8ClampedArray(8 * 8 * 4).fill(5);
+    proctor.ctx = {
+      drawImage: () => {},
+      getImageData: () => ({ data: darkPixels }),
+    };
+    proctor.videoTrack = { readyState: 'live', muted: false };
+    proctor.videoElement = { readyState: 2 };
+
+    await proctor._processFrame();
+    assert.equal(proctor.absentStartTime, null);
+    assert.equal(proctor.hasLoggedAbsent, false);
   });
 });

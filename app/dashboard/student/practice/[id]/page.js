@@ -367,7 +367,7 @@ export default function PracticeIDEPage({ params }) {
         {(question.question_type === 'coding' || question.question_type === 'project') && (
         <>
         {/* Right Pane: Code Editor */}
-        <div style={{ flex: '1', display: 'flex', flexDirection: 'column' }}>
+        <div className="practice-pane-right" style={{ flex: '1', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{ background: '#1e293b', padding: '8px 16px', color: '#94a3b8', fontSize: '0.85rem', borderBottom: '1px solid #334155' }}>
             Editor ({(question.question_type === 'coding' || question.question_type === 'project') ? activeLanguage : 'Text'})
           </div>

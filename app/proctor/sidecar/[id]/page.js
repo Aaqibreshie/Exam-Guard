@@ -60,8 +60,9 @@ export default function MobileSidecarPage({ params }) {
       }
 
       const channel = supabase.channel(`proctor-sidecar-${sessionId}`);
+      channelRef.current = channel;
       channel.subscribe((status) => {
-        if (!mounted) return;
+        if (!mounted || channelRef.current !== channel) return;
         if (status === 'SUBSCRIBED') {
           connectedRef.current = true;
           setConnected(true);
@@ -71,7 +72,7 @@ export default function MobileSidecarPage({ params }) {
             payload: { timestamp: Date.now() }
           });
           setTimeout(() => {
-            if (mounted) captureAndBroadcastFrame();
+            if (mounted && channelRef.current === channel) captureAndBroadcastFrame();
           }, 800);
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           connectedRef.current = false;
@@ -84,8 +85,6 @@ export default function MobileSidecarPage({ params }) {
           }
         }
       });
-
-      channelRef.current = channel;
     };
 
     connectChannel();
@@ -268,9 +267,25 @@ export default function MobileSidecarPage({ params }) {
         overflow: 'hidden'
       }}>
         {error ? (
-          <div style={{ padding: '24px', textAlign: 'center', color: '#fb7185' }}>
+          <div style={{ padding: '24px', textAlign: 'center', color: '#fb7185', maxWidth: '320px' }}>
             <div style={{ fontSize: '2.5rem', marginBottom: '12px' }}>⚠️</div>
-            <p>{error}</p>
+            <p style={{ marginBottom: '16px', fontSize: '0.9rem', lineHeight: 1.5 }}>{error}</p>
+            <button
+              type="button"
+              onClick={() => startCamera(facingMode)}
+              style={{
+                background: '#059669',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '10px 18px',
+                fontSize: '0.88rem',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Retry Camera
+            </button>
           </div>
         ) : (
           <video

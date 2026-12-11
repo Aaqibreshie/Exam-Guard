@@ -18,14 +18,19 @@ export async function POST(request) {
     }
     const { email, fullName, password, role, subject, batch, inviteCode } = body;
 
-    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return NextResponse.json({ error: 'Please provide a valid email address.' }, { status: 400 });
     }
 
-    if (!password || password.length < 6) {
+    if (typeof password !== 'string' || password.length < 6) {
       return NextResponse.json({ error: 'Password must be at least 6 characters long.' }, { status: 400 });
     }
+
+    if (fullName !== undefined && fullName !== null && typeof fullName !== 'string') {
+      return NextResponse.json({ error: 'Full name must be a valid text string.' }, { status: 400 });
+    }
+    const cleanFullName = typeof fullName === 'string' && fullName.trim() ? fullName.trim() : 'User';
 
     const roleCheck = validatePublicSignupRole({
       role,
@@ -42,10 +47,10 @@ export async function POST(request) {
 
     // Store hashed OTP + non-sensitive profile metadata (never plaintext password)
     await saveOtp(cleanEmail, otpCode, {
-      fullName: fullName?.trim() || 'User',
+      fullName: cleanFullName,
       role: safeRole,
-      subject: safeRole === 'student' ? subject : null,
-      batch: safeRole === 'student' ? batch : null
+      subject: safeRole === 'student' && typeof subject === 'string' ? subject.trim() || null : null,
+      batch: safeRole === 'student' && typeof batch === 'string' ? batch.trim() || null : null
     });
 
     console.log(`\n========================================`);
@@ -56,7 +61,7 @@ export async function POST(request) {
     const smtpResult = await sendOtpEmail({
       email: cleanEmail,
       otp: otpCode,
-      fullName
+      fullName: cleanFullName
     });
 
     let supabaseSent = false;
@@ -70,10 +75,10 @@ export async function POST(request) {
         password,
         options: {
           data: {
-            full_name: fullName?.trim() || 'User',
-            role: safeRole,
-            subject: safeRole === 'student' ? subject : null,
-            batch: safeRole === 'student' ? batch : null
+            full_name: cleanFullName,
+            role: 'student',
+            subject: safeRole === 'student' && typeof subject === 'string' ? subject.trim() || null : null,
+            batch: safeRole === 'student' && typeof batch === 'string' ? batch.trim() || null : null
           }
         }
       });
@@ -83,7 +88,6 @@ export async function POST(request) {
         console.warn('Supabase auth note:', signUpError.message);
         if (msgLower.includes('already registered') || msgLower.includes('already exists')) {
           let isAlreadyConfirmed = false;
-          let unconfirmedUserId = null;
           if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
             try {
               const { getAdminClient } = await import('@/lib/server-auth');
@@ -94,21 +98,9 @@ export async function POST(request) {
                 const found = users.find((u) => u.email?.toLowerCase() === cleanEmail);
                 if (found) {
                   isAlreadyConfirmed = Boolean(found.email_confirmed_at);
-                  if (!isAlreadyConfirmed) unconfirmedUserId = found.id;
                   break;
                 }
                 if (users.length < 200) break;
-              }
-              if (unconfirmedUserId) {
-                await adminSupabase.auth.admin.updateUserById(unconfirmedUserId, {
-                  password,
-                  user_metadata: {
-                    full_name: fullName?.trim() || 'User',
-                    role: safeRole,
-                    subject: safeRole === 'student' ? subject : null,
-                    batch: safeRole === 'student' ? batch : null,
-                  },
-                });
               }
             } catch (_) {}
           }
@@ -118,7 +110,7 @@ export async function POST(request) {
               { status: 409 }
             );
           }
-          // Unconfirmed user retrying or clicking Resend OTP: trigger native resend when available
+          // Unconfirmed user retrying or clicking Resend OTP: never mutate password pre-OTP; resend confirmation only
           try {
             const { error: resendErr } = await supabase.auth.resend({
               type: 'signup',

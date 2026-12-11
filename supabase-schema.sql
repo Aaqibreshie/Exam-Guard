@@ -170,14 +170,31 @@ CREATE POLICY "Users can update own profile" ON public.profiles
   );
 
 CREATE POLICY "Users can insert own profile" ON public.profiles
-  FOR INSERT TO authenticated WITH CHECK (auth.uid() = id);
+  FOR INSERT TO authenticated WITH CHECK (auth.uid() = id AND role = 'student');
 
 -- Exams Policies
 CREATE POLICY "Teachers manage own exams" ON public.exams
   FOR ALL TO authenticated USING (auth.uid() = created_by);
 
 CREATE POLICY "Students view published exams" ON public.exams
-  FOR SELECT TO authenticated USING (is_published = true);
+  FOR SELECT TO authenticated USING (
+    is_published = true
+    AND (
+      access_type = 'all'
+      OR access_type IS NULL
+      OR (
+        access_type = 'batch'
+        AND (
+          allowed_batch IS NULL
+          OR allowed_batch = (SELECT p.batch FROM public.profiles p WHERE p.id = auth.uid())
+        )
+      )
+      OR (
+        access_type = 'selected'
+        AND id IN (SELECT exam_id FROM public.exam_candidates WHERE student_id = auth.uid())
+      )
+    )
+  );
 
 -- Exam Candidates Policies
 CREATE POLICY "Teachers manage exam candidates" ON public.exam_candidates
@@ -199,18 +216,18 @@ CREATE POLICY "Students view questions" ON public.questions
     exam_id IN (SELECT id FROM public.exams WHERE is_published = true)
   );
 
--- Submissions Policies
-CREATE POLICY "Students manage own submissions" ON public.submissions
-  FOR ALL TO authenticated USING (auth.uid() = student_id);
+-- Submissions Policies (all student mutations are server-verified via service role APIs)
+CREATE POLICY "Students view own submissions" ON public.submissions
+  FOR SELECT TO authenticated USING (auth.uid() = student_id);
 
 CREATE POLICY "Teachers view submissions" ON public.submissions
   FOR SELECT TO authenticated USING (
     exam_id IN (SELECT id FROM public.exams WHERE created_by = auth.uid())
   );
 
--- Answers Policies
-CREATE POLICY "Students manage own answers" ON public.answers
-  FOR ALL TO authenticated USING (
+-- Answers Policies (all student answer mutations are server-verified via service role APIs)
+CREATE POLICY "Students view own answers" ON public.answers
+  FOR SELECT TO authenticated USING (
     submission_id IN (SELECT id FROM public.submissions WHERE student_id = auth.uid())
   );
 
@@ -223,12 +240,7 @@ CREATE POLICY "Teachers view answers" ON public.answers
     )
   );
 
--- Cheat Logs Policies
-CREATE POLICY "Students insert cheat logs" ON public.cheat_logs
-  FOR INSERT TO authenticated WITH CHECK (
-    submission_id IN (SELECT id FROM public.submissions WHERE student_id = auth.uid())
-  );
-
+-- Cheat Logs Policies (all inserts go through server-side /api/cheat-log CAS endpoint)
 CREATE POLICY "Teachers view cheat logs" ON public.cheat_logs
   FOR SELECT TO authenticated USING (
     submission_id IN (
@@ -246,10 +258,8 @@ RETURNS TRIGGER AS $$
 DECLARE
   safe_role TEXT;
 BEGIN
-  safe_role := CASE
-    WHEN NEW.raw_user_meta_data->>'role' = 'teacher' THEN 'teacher'
-    ELSE 'student'
-  END;
+  -- Always default raw Auth signups to student; teacher roles are elevated server-side post-OTP verification
+  safe_role := 'student';
 
   INSERT INTO public.profiles (id, full_name, role, subject, batch)
   VALUES (

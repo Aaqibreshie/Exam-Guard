@@ -522,13 +522,20 @@ export default function TeacherExamDetailPage({ params }) {
     }
   };
 
-  const handleCancelEdit = () => {
+  const resetQuestionFormState = () => {
     setEditingQuestionId(null);
     setQText('');
     setMcqOptions(['', '', '', '']);
     setMcqCorrect(0);
     setShortAnswerCorrect('');
+    setQLanguage('javascript');
+    setStarterCode(LANGUAGE_STARTER_TEMPLATES.javascript);
+    setTestCases(LANGUAGE_SAMPLE_TEST_CASES.javascript.map((tc) => ({ ...tc })));
     setQPoints(1);
+  };
+
+  const handleCancelEdit = () => {
+    resetQuestionFormState();
   };
 
   const normalizeOptionArray = (raw) => {
@@ -1060,6 +1067,7 @@ Points: 2`);
                 <button
                   type="button"
                   onClick={() => {
+                    if (editingQuestionId) resetQuestionFormState();
                     setEditingQuestionId(null);
                     setCreationMode('single');
                     setQType('coding');
@@ -1078,6 +1086,7 @@ Points: 2`);
                 <button
                   type="button"
                   onClick={() => {
+                    if (editingQuestionId) resetQuestionFormState();
                     setEditingQuestionId(null);
                     setCreationMode('single');
                     setQType('mcq');
@@ -1090,6 +1099,7 @@ Points: 2`);
                 <button
                   type="button"
                   onClick={() => {
+                    if (editingQuestionId) resetQuestionFormState();
                     setEditingQuestionId(null);
                     setCreationMode('single');
                     setQType('short_answer');
@@ -1102,6 +1112,7 @@ Points: 2`);
                 <button
                   type="button"
                   onClick={() => {
+                    if (editingQuestionId) resetQuestionFormState();
                     setEditingQuestionId(null);
                     setCreationMode('bulk');
                   }}
@@ -1113,6 +1124,7 @@ Points: 2`);
                 <button
                   type="button"
                   onClick={() => {
+                    if (editingQuestionId) resetQuestionFormState();
                     setEditingQuestionId(null);
                     setCreationMode('bank');
                   }}

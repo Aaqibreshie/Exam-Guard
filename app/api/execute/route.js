@@ -31,8 +31,8 @@ export async function POST(req) {
     }
     const { language, code, test_cases } = body;
 
-    if (!language || !code) {
-      return NextResponse.json({ error: 'Language and code are required' }, { status: 400 });
+    if (typeof language !== 'string' || typeof code !== 'string' || !language.trim() || !code.trim()) {
+      return NextResponse.json({ error: 'Valid string language and code are required' }, { status: 400 });
     }
 
     const langKey = String(language).toLowerCase();
@@ -60,7 +60,7 @@ export async function POST(req) {
 
     // If no test cases, run code once and return measured Piston runtime/memory
     if (!test_cases || test_cases.length === 0) {
-      const execPayload = buildPistonExecutionRequest(code, langKey, '');
+      const execPayload = buildPistonExecutionRequest(code, langKey, '', { isTestCase: false });
       const { data, elapsedMs } = await executePistonWithRetry(execPayload);
       const details = extractPistonRunDetails(data, elapsedMs);
 
@@ -79,7 +79,7 @@ export async function POST(req) {
       test_cases,
       (tc) => {
         const rawInput = tc.input !== undefined ? String(tc.input).trim() : '';
-        return buildPistonExecutionRequest(code, langKey, rawInput);
+        return buildPistonExecutionRequest(code, langKey, rawInput, { isTestCase: true });
       }
     );
 

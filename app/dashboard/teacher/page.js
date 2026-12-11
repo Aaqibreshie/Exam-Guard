@@ -86,6 +86,7 @@ export default async function TeacherDashboard() {
         });
         const eAvg = ePossible > 0 ? Math.round((eScores / ePossible) * 100) : 0;
         examStats.push({
+          examId: exam.id,
           name: exam.title.length > 15 ? exam.title.substring(0, 15) + '...' : exam.title,
           fullName: exam.title,
           average: eAvg,

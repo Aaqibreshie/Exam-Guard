@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole, parseJsonObject } from '@/lib/server-auth';
 import { gradeCodeWithGemini } from '@/lib/ai-grader';
 
 export async function POST(request) {
@@ -20,7 +20,10 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Forbidden: Teachers or admins only' }, { status: 403 });
     }
 
-    const body = await request.json();
+    const { body, error: bodyError } = await parseJsonObject(request);
+    if (bodyError) {
+      return NextResponse.json({ error: bodyError }, { status: 400 });
+    }
     const {
       question_id,
       submission_id,
@@ -77,6 +80,10 @@ export async function POST(request) {
           .single();
         resolvedStudentAnswer = ansRow?.student_answer || '';
       }
+    }
+
+    if (typeof resolvedQuestionText !== 'string' || !resolvedQuestionText.trim()) {
+      return NextResponse.json({ error: 'question_text is required when question_id is not provided' }, { status: 400 });
     }
 
     const result = await gradeCodeWithGemini({

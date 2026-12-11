@@ -63,6 +63,9 @@ export default function TakeExamPage({ params }) {
   const sidecarConnectedRef = useRef(false);
   const warningCountRef = useRef(0);
   const evidenceCountRef = useRef(0);
+  const serverOffsetMsRef = useRef(0);
+  const violationQueueRef = useRef(Promise.resolve());
+  const [needsFullscreenPrompt, setNeedsFullscreenPrompt] = useState(false);
   const isSubmittingRef = useRef(false);
   const preflightStreamRef = useRef(null);
   const preflightVideoRef = useRef(null);
@@ -150,6 +153,13 @@ export default function TakeExamPage({ params }) {
       const [examApiRes, subRes] = await Promise.all([
         fetch(`/api/exams?id=${examId}`)
           .then(async (r) => {
+            const dateHeader = r.headers.get('date');
+            if (dateHeader) {
+              const serverMs = new Date(dateHeader).getTime();
+              if (Number.isFinite(serverMs)) {
+                serverOffsetMsRef.current = serverMs - Date.now();
+              }
+            }
             const payload = await r.json().catch(() => ({}));
             if (!r.ok) {
               apiErrorMessage = payload.error || 'This examination is unavailable or restricted.';
@@ -234,13 +244,25 @@ export default function TakeExamPage({ params }) {
           
           const deadlineMs = computeClientDeadlineMs(subData, examData);
           deadlineMsRef.current = deadlineMs;
-          const remainingSecs = deadlineMs ? Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000)) : 0;
-          
+          const remainingSecs = deadlineMs
+            ? Math.max(0, Math.floor((deadlineMs - (Date.now() + serverOffsetMsRef.current)) / 1000))
+            : 0;
+
+          const resumeMaxWarnings = examData.max_warnings ?? 3;
+          const resumeWarnings = subData.warning_count || 0;
+          const resumedAtLimit = resumeMaxWarnings === 0 ? resumeWarnings > 0 : resumeWarnings >= resumeMaxWarnings;
+
           setTimeLeft(remainingSecs);
           setExamStarted(true);
-          initAntiCheat(subData.id, examData.max_warnings ?? 3, subData.warning_count || 0);
+          if (typeof document !== 'undefined' && !document.fullscreenElement) {
+            setNeedsFullscreenPrompt(true);
+          }
+          initAntiCheat(subData.id, resumeMaxWarnings, resumeWarnings, true);
           if (examData.require_phone_sidecar) {
             initSidecarListener(`${examId}--${user.id}`, examData);
+          }
+          if (resumedAtLimit) {
+            submitExamData(true, true);
           }
         }
       }
@@ -273,6 +295,7 @@ export default function TakeExamPage({ params }) {
       .on('broadcast', { event: 'sidecar_frame' }, markSidecarAlive)
       .on('broadcast', { event: 'sidecar_disconnected' }, () => {
         sidecarConnectedRef.current = false;
+        lastSidecarHeartbeatRef.current = null;
         setSidecarConnected(false);
         const requireSidecar = examConfig?.require_phone_sidecar || examRef.current?.require_phone_sidecar;
         const now = Date.now();
@@ -329,7 +352,10 @@ export default function TakeExamPage({ params }) {
 
     const timer = setInterval(() => {
       if (deadlineMsRef.current) {
-        const remaining = Math.max(0, Math.floor((deadlineMsRef.current - Date.now()) / 1000));
+        const remaining = Math.max(
+          0,
+          Math.floor((deadlineMsRef.current - (Date.now() + serverOffsetMsRef.current)) / 1000)
+        );
         setTimeLeft(remaining);
         if (remaining <= 0) {
           clearInterval(timer);
@@ -507,7 +533,7 @@ export default function TakeExamPage({ params }) {
     return () => clearInterval(saveTimer);
   }, [examStarted, isCompleted]);
 
-  const initAntiCheat = (subId, maxWarnings, initialWarnings = 0) => {
+  const initAntiCheat = (subId, maxWarnings, initialWarnings = 0, isResume = false) => {
     warningCountRef.current = initialWarnings;
     antiCheatRef.current = new AntiCheatMonitor({
       maxWarnings,
@@ -550,60 +576,64 @@ export default function TakeExamPage({ params }) {
         await submitExamData(true, true);
       }
     });
-    antiCheatRef.current.start(initialWarnings);
+    antiCheatRef.current.start(initialWarnings, { isResume });
   };
 
-  const handleVisionViolation = async (type, details, evidenceDataUrl = null) => {
-    if (!submissionRef.current || isCompletedRef.current || isSubmittingRef.current) return;
-    const subId = submissionRef.current.id;
+  const handleVisionViolation = (type, details, evidenceDataUrl = null) => {
+    const task = violationQueueRef.current.then(async () => {
+      if (!submissionRef.current || isCompletedRef.current || isSubmittingRef.current) return;
+      const subId = submissionRef.current.id;
 
-    let evidencePayload = null;
-    if (
-      evidenceDataUrl &&
-      VISUAL_EVIDENCE_EVENTS.has(type) &&
-      evidenceCountRef.current < MAX_EVIDENCE_PER_SUBMISSION
-    ) {
-      evidencePayload = evidenceDataUrl;
-      evidenceCountRef.current += 1;
-    }
-
-    let newCount = warningCountRef.current + 1;
-    try {
-      const res = await fetch('/api/cheat-log', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          submission_id: subId,
-          event_type: type,
-          details,
-          increment_warning: true,
-          ...(evidencePayload ? { evidence_image: evidencePayload } : {})
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data.warning_count === 'number') {
-          newCount = Math.max(newCount, data.warning_count);
-        }
+      let evidencePayload = null;
+      if (
+        evidenceDataUrl &&
+        VISUAL_EVIDENCE_EVENTS.has(type) &&
+        evidenceCountRef.current < MAX_EVIDENCE_PER_SUBMISSION
+      ) {
+        evidencePayload = evidenceDataUrl;
+        evidenceCountRef.current += 1;
       }
-    } catch (err) {
-      console.error('Failed to log vision violation:', err);
-    }
 
-    warningCountRef.current = newCount;
-    if (antiCheatRef.current) {
-      antiCheatRef.current.warningCount = Math.max(antiCheatRef.current.warningCount || 0, newCount);
-    }
-    setWarningCount(newCount);
-    setShowWarning(true);
-    setWarningMessage(`AI Proctor Flag: ${details}`);
+      let newCount = warningCountRef.current + 1;
+      try {
+        const res = await fetch('/api/cheat-log', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            submission_id: subId,
+            event_type: type,
+            details,
+            increment_warning: true,
+            ...(evidencePayload ? { evidence_image: evidencePayload } : {})
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data.warning_count === 'number') {
+            newCount = Math.max(newCount, data.warning_count);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to log vision violation:', err);
+      }
 
-    const activeExam = examRef.current;
-    const effectiveMaxWarnings = activeExam?.max_warnings ?? 3;
-    const exceededLimit = effectiveMaxWarnings === 0 ? newCount > 0 : newCount >= effectiveMaxWarnings;
-    if (activeExam && exceededLimit) {
-      await submitExamData(true, true);
-    }
+      warningCountRef.current = newCount;
+      if (antiCheatRef.current) {
+        antiCheatRef.current.warningCount = Math.max(antiCheatRef.current.warningCount || 0, newCount);
+      }
+      setWarningCount(newCount);
+      setShowWarning(true);
+      setWarningMessage(`AI Proctor Flag: ${details}`);
+
+      const activeExam = examRef.current;
+      const effectiveMaxWarnings = activeExam?.max_warnings ?? 3;
+      const exceededLimit = effectiveMaxWarnings === 0 ? newCount > 0 : newCount >= effectiveMaxWarnings;
+      if (activeExam && exceededLimit) {
+        await submitExamData(true, true);
+      }
+    });
+    violationQueueRef.current = task.catch(() => {});
+    return task;
   };
 
   const startExam = async () => {
@@ -634,6 +664,13 @@ export default function TakeExamPage({ params }) {
         })
       });
 
+      const dateHeader = res.headers.get('date');
+      if (dateHeader) {
+        const serverMs = new Date(dateHeader).getTime();
+        if (Number.isFinite(serverMs)) {
+          serverOffsetMsRef.current = serverMs - Date.now();
+        }
+      }
       const payload = await res.json();
       if (!res.ok || !payload.submission) {
         throw new Error(payload.error || 'Unable to start exam session.');
@@ -657,11 +694,13 @@ export default function TakeExamPage({ params }) {
 
       const deadlineMs = computeClientDeadlineMs(subData, exam);
       deadlineMsRef.current = deadlineMs;
-      const remainingSecs = deadlineMs ? Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000)) : 0;
+      const remainingSecs = deadlineMs
+        ? Math.max(0, Math.floor((deadlineMs - (Date.now() + serverOffsetMsRef.current)) / 1000))
+        : 0;
       setTimeLeft(remainingSecs);
       setExamStarted(true);
 
-      initAntiCheat(subData.id, exam.max_warnings ?? 3, subData.warning_count || 0);
+      initAntiCheat(subData.id, exam.max_warnings ?? 3, subData.warning_count || 0, false);
       if (exam.require_phone_sidecar && user?.id) {
         initSidecarListener(`${examId}--${user.id}`, exam);
       }
@@ -781,7 +820,7 @@ export default function TakeExamPage({ params }) {
     } catch (err) {
       console.error('Submission failed:', err);
       if (antiCheatRef.current && submissionRef.current?.id) {
-        antiCheatRef.current.start(warningCountRef.current);
+        antiCheatRef.current.start(warningCountRef.current, { isResume: true });
       }
       showAlert(err.message || 'Failed to submit exam. Please verify your connection and try again.', 'Submission Failed', true);
     } finally {
@@ -1032,13 +1071,13 @@ export default function TakeExamPage({ params }) {
                           <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0', fontWeight: 700 }}>
                             ✅ Correct (+{q.points_earned || q.points} pts)
                           </span>
-                        ) : q.is_correct === null && hasAnswered ? (
-                          <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 700 }}>
-                            ⏳ Pending Manual Grade
-                          </span>
                         ) : hasAnswered && Number(q.points_earned) > 0 ? (
                           <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 700 }}>
                             ⚠️ Partial (+{q.points_earned}/{q.points} pts)
+                          </span>
+                        ) : q.is_correct === null && hasAnswered ? (
+                          <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 700 }}>
+                            ⏳ Pending Manual Grade
                           </span>
                         ) : hasAnswered ? (
                           <span style={{ fontSize: '0.8rem', padding: '4px 10px', borderRadius: '20px', background: '#fff1f2', color: '#e11d48', border: '1px solid #fecdd3', fontWeight: 700 }}>
@@ -1150,8 +1189,14 @@ export default function TakeExamPage({ params }) {
                           <div style={{ fontSize: '0.95rem', fontWeight: 600, color: isCorrect === true ? '#065f46' : isCorrect === null ? '#92400e' : '#991b1b', marginTop: '4px' }}>
                             {hasAnswered ? q.student_answer : '(No answer entered)'}
                           </div>
-                          <span style={{ fontSize: '0.8rem', fontWeight: 700, color: isCorrect === true ? '#059669' : isCorrect === null ? '#d97706' : '#e11d48' }}>
-                            {isCorrect === true ? `+${q.points_earned || q.points} pts (Correct)` : isCorrect === null ? '⏳ Pending Manual Grade' : '0 pts (Incorrect)'}
+                          <span style={{ fontSize: '0.8rem', fontWeight: 700, color: isCorrect === true ? '#059669' : (Number(q.points_earned) > 0 || isCorrect === null) ? '#d97706' : '#e11d48' }}>
+                            {isCorrect === true
+                              ? `+${q.points_earned || q.points} pts (Correct)`
+                              : Number(q.points_earned) > 0
+                                ? `+${q.points_earned}/${q.points} pts (Partial)`
+                                : isCorrect === null
+                                  ? '⏳ Pending Manual Grade'
+                                  : '0 pts (Incorrect)'}
                           </span>
                         </div>
 
@@ -1180,7 +1225,7 @@ export default function TakeExamPage({ params }) {
                               💻 Your Code Submission
                             </span>
                             <span style={{ fontSize: '0.75rem', color: q.is_correct ? '#10b981' : hasAnswered ? '#f59e0b' : '#64748b', fontWeight: 700 }}>
-                              {q.is_correct ? '✅ Tests Passed' : q.is_correct === null && hasAnswered ? '⏳ Pending Manual Grade' : hasAnswered ? `${q.points_earned || 0}/${q.points} Points Earned` : '⚠️ No Code Submitted'}
+                              {q.is_correct ? '✅ Tests Passed' : Number(q.points_earned) > 0 ? `${q.points_earned}/${q.points} Points Earned` : q.is_correct === null && hasAnswered ? '⏳ Pending Manual Grade' : hasAnswered ? `${q.points_earned || 0}/${q.points} Points Earned` : '⚠️ No Code Submitted'}
                             </span>
                           </div>
                           {hasAnswered ? (
@@ -1545,6 +1590,19 @@ export default function TakeExamPage({ params }) {
           </div>
 
           {/* Finish Button */}
+          {needsFullscreenPrompt && (
+            <button
+              type="button"
+              onClick={async () => {
+                await antiCheatRef.current?.enterFullscreen();
+                setNeedsFullscreenPrompt(false);
+              }}
+              className="btn btn-secondary btn-sm"
+              style={{ padding: '8px 12px', fontSize: '0.8rem', borderColor: '#f59e0b', color: '#b45309', background: '#fffbeb' }}
+            >
+              ⛶ Resume Fullscreen
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -1628,6 +1686,7 @@ export default function TakeExamPage({ params }) {
               {currentQ.question_type === 'short_answer' && (
                 <div>
                   <textarea
+                    key={currentQ.id}
                     rows={4}
                     value={answers[currentQ.id] || ''}
                     onChange={(e) => handleAnswerChange(e.target.value)}

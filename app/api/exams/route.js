@@ -94,7 +94,7 @@ export async function GET(request) {
 
     if (error) throw error;
 
-    const studentBatch = studentProfile?.batch || user.user_metadata?.batch || 'Batch 1 (Morning)';
+    const studentBatch = studentProfile?.batch || 'Batch 1 (Morning)';
     const candidateExamIds = new Set((candidateRows || []).map((row) => row.exam_id));
 
     const visibleExams = [];
@@ -282,20 +282,51 @@ export async function PATCH(request) {
       if (updates[key] === undefined) continue;
       let val = updates[key];
 
-      if (key === 'duration_minutes') {
-        val = Math.max(1, Math.min(600, parseInt(val, 10) || 60));
+      if (key === 'title' || key === 'subject') {
+        const cleaned = typeof val === 'string' ? val.trim() : '';
+        if (!cleaned) {
+          return NextResponse.json({ error: `${key} cannot be empty` }, { status: 400 });
+        }
+        val = cleaned;
+      } else if (key === 'duration_minutes') {
+        const parsedDuration = parseInt(val, 10);
+        if (Number.isNaN(parsedDuration)) {
+          return NextResponse.json({ error: 'duration_minutes must be a valid number' }, { status: 400 });
+        }
+        val = Math.max(1, Math.min(600, parsedDuration));
       } else if (key === 'max_warnings') {
         const parsed = parseInt(val, 10);
-        val = Number.isNaN(parsed) ? 3 : Math.max(0, Math.min(50, parsed));
+        if (Number.isNaN(parsed)) {
+          return NextResponse.json({ error: 'max_warnings must be a valid number' }, { status: 400 });
+        }
+        val = Math.max(0, Math.min(50, parsed));
       } else if (key === 'access_type') {
-        val = ['all', 'batch', 'selected'].includes(val) ? val : 'all';
-      } else if (key === 'start_time' || key === 'end_time' || key === 'passcode' || key === 'allowed_batch') {
+        if (!['all', 'batch', 'selected'].includes(val)) {
+          return NextResponse.json({ error: 'access_type must be all, batch, or selected' }, { status: 400 });
+        }
+      } else if (key === 'start_time' || key === 'end_time') {
+        if (val === '' || val === null) {
+          val = null;
+        } else {
+          const parsedMs = new Date(val).getTime();
+          if (!Number.isFinite(parsedMs)) {
+            return NextResponse.json({ error: `${key} must be a valid ISO date/time` }, { status: 400 });
+          }
+          val = new Date(parsedMs).toISOString();
+        }
+      } else if (key === 'passcode' || key === 'allowed_batch') {
         val = val === '' ? null : val;
       } else if (key === 'is_published' || key === 'require_phone_sidecar' || key === 'require_webcam' || key === 'shuffle_questions' || key === 'shuffle_options') {
         val = Boolean(val);
       }
 
       safeUpdates[key] = val;
+    }
+
+    const effectiveStart = safeUpdates.start_time !== undefined ? safeUpdates.start_time : existingExam.start_time;
+    const effectiveEnd = safeUpdates.end_time !== undefined ? safeUpdates.end_time : existingExam.end_time;
+    if (effectiveStart && effectiveEnd && new Date(effectiveEnd).getTime() <= new Date(effectiveStart).getTime()) {
+      return NextResponse.json({ error: 'end_time must be after start_time' }, { status: 400 });
     }
 
     if (Object.keys(safeUpdates).length === 0) {

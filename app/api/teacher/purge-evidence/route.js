@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
-import { DEFAULT_RETENTION_DAYS, purgeExpiredEvidence } from '@/lib/evidence-storage';
+import { DEFAULT_RETENTION_DAYS, purgeExpiredEvidence, resolveRetentionDays } from '@/lib/evidence-storage';
 
 export async function POST(request) {
   try {
@@ -17,10 +17,7 @@ export async function POST(request) {
 
     const body = await request.json().catch(() => ({}));
     const rawExamId = body?.exam_id || null;
-    const requestedDays = Number(body?.older_than_days);
-    const olderThanDays = Number.isFinite(requestedDays)
-      ? Math.max(7, Math.min(3650, Math.floor(requestedDays)))
-      : DEFAULT_RETENTION_DAYS;
+    const olderThanDays = resolveRetentionDays(body?.older_than_days);
 
     let result;
     if (rawExamId) {

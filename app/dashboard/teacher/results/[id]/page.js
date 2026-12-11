@@ -157,11 +157,11 @@ export default function ExamResultsPage({ params }) {
         if (!res.ok || cancelled) return;
         const data = await res.json();
         if (cancelled) return;
-        missingLogs.forEach((log) => fetchedEvidenceLogIdsRef.current.add(log.id));
         const urlUpdates = {};
         for (const item of data.logs || []) {
           if (item?.id && item.evidence_signed_url) {
             urlUpdates[item.id] = item.evidence_signed_url;
+            fetchedEvidenceLogIdsRef.current.add(item.id);
           }
         }
         if (Object.keys(urlUpdates).length > 0) {

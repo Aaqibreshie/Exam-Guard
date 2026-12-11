@@ -239,15 +239,16 @@ export default function QuestionBankPage() {
   const buildQuestionPayload = () => {
     let finalOptions = null;
     let validTestCases = [];
+    const trimmedAnswer = String(qAnswer ?? '').trim();
 
     if (qType === 'mcq') {
       const filledOptions = qOptions.map(o => o.trim()).filter(o => o !== '');
       if (filledOptions.length < 2) throw new Error("MCQ needs at least 2 options.");
-      if (!qAnswer || !filledOptions.includes(qAnswer.trim())) {
+      if (!trimmedAnswer || !filledOptions.includes(trimmedAnswer)) {
         throw new Error("Please select one of the provided options as the correct answer.");
       }
       finalOptions = filledOptions;
-      setQAnswer(qAnswer.trim());
+      setQAnswer(trimmedAnswer);
     } else if (qType === 'coding' || qType === 'project') {
       finalOptions = { language: qLanguage };
       validTestCases = qTestCases
@@ -265,7 +266,7 @@ export default function QuestionBankPage() {
       question: qText.trim(),
       question_type: qType,
       options: finalOptions,
-      correct_answer: qType === 'mcq' ? qAnswer : (qType === 'short_answer' ? qAnswer.trim() : null),
+      correct_answer: qType === 'mcq' ? trimmedAnswer : (qType === 'short_answer' ? trimmedAnswer : null),
       points: parseInt(qPoints, 10) || 1,
       subject: qSubject.trim() || 'General',
       starter_code: isCodeType ? qStarterCode : null,
@@ -315,8 +316,10 @@ export default function QuestionBankPage() {
     setQText(q.question);
 
     if (q.question_type === 'mcq') {
-      const opts = q.options || [];
-      setQOptions([opts[0] || '', opts[1] || '', opts[2] || '', opts[3] || '']);
+      const opts = Array.isArray(q.options) ? q.options : [];
+      const padded = [...opts];
+      while (padded.length < 4) padded.push('');
+      setQOptions(padded);
     } else {
       setQOptions(['', '', '', '']);
     }

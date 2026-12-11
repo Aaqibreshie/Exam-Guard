@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole, parseJsonObject } from '@/lib/server-auth';
 import { evaluateCodingAnswer } from '@/lib/server-code-eval';
 import { saveAnswerBatch } from '@/lib/answer-persistence';
 import { computeAuthoritativeSubmissionGuards } from '@/lib/submission-guard';
@@ -125,7 +125,7 @@ export async function POST(request) {
         .select('batch')
         .eq('id', user.id)
         .single();
-      const studentBatch = profile?.batch || user.user_metadata?.batch || 'Batch 1 (Morning)';
+      const studentBatch = profile?.batch || 'Batch 1 (Morning)';
       if (exam.allowed_batch && studentBatch !== exam.allowed_batch) {
         return NextResponse.json(
           { error: 'This exam is restricted to another cohort/batch.', code: 'FORBIDDEN_BATCH' },
@@ -227,8 +227,11 @@ export async function PATCH(request) {
 
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    const { body, error: bodyError } = await parseJsonObject(request);
+    if (bodyError) {
+      return NextResponse.json({ error: bodyError }, { status: 400 });
+    }
     const adminSupabase = getAdminClient();
-    const body = await request.json();
     const { submission_id, answers = {}, status = 'submitted', warning_count, auto_submitted } = body;
 
     if (!submission_id) {

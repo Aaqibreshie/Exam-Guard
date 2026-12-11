@@ -290,10 +290,10 @@ export default function StudentResults() {
                                 }}>
                                   {isCorrect === true
                                     ? `+${q.points_earned || q.points} pts (Correct)`
-                                    : isCorrect === null
-                                      ? '⏳ Pending Manual Grade'
-                                      : Number(q.points_earned) > 0
-                                        ? `+${q.points_earned}/${q.points} pts (Partial)`
+                                    : Number(q.points_earned) > 0
+                                      ? `+${q.points_earned}/${q.points} pts (Partial)`
+                                      : isCorrect === null
+                                        ? '⏳ Pending Manual Grade'
                                         : '0 pts (Incorrect)'}
                                 </span>
                               </div>

@@ -16,11 +16,18 @@ export async function POST(request) {
     }
     const { email, otp, password, inviteCode } = body;
 
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    const cleanOtp = String(otp || '').trim();
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const cleanOtp = typeof otp === 'string' ? otp.trim() : '';
 
-    if (!cleanEmail || !cleanOtp || cleanOtp.length !== 6) {
+    if (!cleanEmail || !/^\d{6}$/.test(cleanOtp)) {
       return NextResponse.json({ error: 'Please provide a valid email and 6-digit OTP code.' }, { status: 400 });
+    }
+
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return NextResponse.json(
+        { error: 'Server authentication service is not configured.' },
+        { status: 500 }
+      );
     }
 
     // 1. Verify against hashed persistent OTP store
@@ -130,13 +137,17 @@ export async function POST(request) {
 
     // 3. Upsert profile into public.profiles table via admin client only for verified email user
     if (authUser?.id && String(authUser.email || '').trim().toLowerCase() === cleanEmail) {
-      await adminSupabase.from('profiles').upsert({
+      const { error: upsertErr } = await adminSupabase.from('profiles').upsert({
         id: authUser.id,
         full_name: fullName,
         role,
         subject: role === 'student' ? subject : null,
         batch: role === 'student' ? batch : null
       });
+      if (upsertErr) {
+        console.error('Failed to upsert verified user profile:', upsertErr);
+        return NextResponse.json({ error: 'Failed to finalize account profile.' }, { status: 500 });
+      }
     }
 
     return NextResponse.json({

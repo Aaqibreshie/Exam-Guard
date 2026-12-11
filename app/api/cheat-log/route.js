@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
-import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole, parseJsonObject } from '@/lib/server-auth';
 import {
   EVIDENCE_BUCKET,
   VISUAL_EVIDENCE_EVENTS,
@@ -38,8 +38,11 @@ export async function POST(request) {
 
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    const { body, error: bodyError } = await parseJsonObject(request);
+    if (bodyError) {
+      return NextResponse.json({ error: bodyError }, { status: 400 });
+    }
     const adminSupabase = getAdminClient();
-    const body = await request.json();
     const { submission_id, event_type, details, increment_warning, evidence_image } = body;
 
     if (!submission_id || !event_type) {
@@ -138,12 +141,14 @@ export async function POST(request) {
     let newWarningCount = rawWarningCount || 0;
     if (shouldIncrement) {
       let currentCount = newWarningCount;
+      let casSucceeded = false;
       for (let attempt = 0; attempt < 5; attempt++) {
         const nextVal = currentCount + 1;
         let casQuery = adminSupabase
           .from('submissions')
           .update({ warning_count: nextVal })
-          .eq('id', submission_id);
+          .eq('id', submission_id)
+          .eq('status', 'in_progress');
 
         casQuery = (rawWarningCount === null || rawWarningCount === undefined)
           ? casQuery.is('warning_count', null)
@@ -155,12 +160,13 @@ export async function POST(request) {
 
         if (!casErr && casUpdated) {
           newWarningCount = casUpdated.warning_count;
+          casSucceeded = true;
           break;
         }
 
         const { data: latestSub } = await adminSupabase
           .from('submissions')
-          .select('warning_count')
+          .select('warning_count, status')
           .eq('id', submission_id)
           .single();
 
@@ -168,6 +174,16 @@ export async function POST(request) {
         rawWarningCount = latestSub.warning_count;
         currentCount = rawWarningCount || 0;
         newWarningCount = currentCount;
+        if (latestSub.status !== 'in_progress') {
+          casSucceeded = true;
+          break;
+        }
+      }
+      if (!casSucceeded) {
+        return NextResponse.json(
+          { error: 'Concurrent warning update conflict; please retry.' },
+          { status: 409 }
+        );
       }
     }
 
@@ -196,17 +212,17 @@ export async function GET(request) {
 
     if (!submission_id) return NextResponse.json({ error: 'submission_id required' }, { status: 400 });
 
+    const { data: subRow } = await adminSupabase
+      .from('submissions')
+      .select('exam_id')
+      .eq('id', submission_id)
+      .single();
+
+    if (!subRow) {
+      return NextResponse.json({ error: 'Submission not found' }, { status: 404 });
+    }
+
     if (!isAdminRole(role)) {
-      const { data: subRow } = await adminSupabase
-        .from('submissions')
-        .select('exam_id')
-        .eq('id', submission_id)
-        .single();
-
-      if (!subRow) {
-        return NextResponse.json({ error: 'Submission not found' }, { status: 404 });
-      }
-
       const { data: examRow } = await adminSupabase
         .from('exams')
         .select('created_by')

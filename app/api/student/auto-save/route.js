@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getAdminClient } from '@/lib/server-auth';
+import { getAdminClient, parseJsonObject } from '@/lib/server-auth';
 import { saveAnswerBatch } from '@/lib/answer-persistence';
 import { getSubmissionDeadlineMs } from '@/lib/submission-guard';
 
@@ -13,8 +13,11 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const { body, error: bodyError } = await parseJsonObject(request);
+    if (bodyError) {
+      return NextResponse.json({ error: bodyError }, { status: 400 });
+    }
     const adminSupabase = getAdminClient();
-    const body = await request.json();
     const { submission_id, answers } = body;
 
     if (

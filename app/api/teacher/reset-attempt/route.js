@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole, parseJsonObject } from '@/lib/server-auth';
 import { deleteSubmissionEvidence } from '@/lib/evidence-storage';
 
 export async function POST(request) {
@@ -15,7 +15,10 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Forbidden: Teachers or admins only' }, { status: 403 });
     }
 
-    const body = await request.json();
+    const { body, error: bodyError } = await parseJsonObject(request);
+    if (bodyError) {
+      return NextResponse.json({ error: bodyError }, { status: 400 });
+    }
     const {
       submission_id,
       mode = 'reopen', // 'reopen' | 'reset'
@@ -25,6 +28,9 @@ export async function POST(request) {
 
     if (!submission_id) {
       return NextResponse.json({ error: 'submission_id is required' }, { status: 400 });
+    }
+    if (mode !== 'reopen' && mode !== 'reset') {
+      return NextResponse.json({ error: "Invalid mode: must be 'reopen' or 'reset'" }, { status: 400 });
     }
 
     const { data: submission, error: subErr } = await adminSupabase

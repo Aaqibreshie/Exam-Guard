@@ -68,13 +68,19 @@ export default function MockTestPage() {
   // Timer countdown during active test
   const handleFinishTestRef = useRef(null);
   const isFinishingRef = useRef(false);
+  const mockDeadlineRef = useRef(null);
 
   const hasMockTime = timeLeft > 0;
   useEffect(() => {
     if (!activeTest || evaluationResult || !hasMockTime) return;
 
     const timer = setInterval(() => {
-      setTimeLeft(t => (t <= 1 ? 0 : t - 1));
+      if (mockDeadlineRef.current) {
+        const remaining = Math.max(0, Math.floor((mockDeadlineRef.current - Date.now()) / 1000));
+        setTimeLeft(remaining);
+      } else {
+        setTimeLeft(t => (t <= 1 ? 0 : t - 1));
+      }
     }, 1000);
 
     return () => clearInterval(timer);
@@ -117,8 +123,10 @@ export default function MockTestPage() {
       }
 
       const mock = data.mockTest;
+      const totalSecs = mock.duration_minutes * 60;
+      mockDeadlineRef.current = Date.now() + totalSecs * 1000;
       setActiveTest(mock);
-      setTimeLeft(mock.duration_minutes * 60);
+      setTimeLeft(totalSecs);
       setTestStartTime(Date.now());
       setCurrentQIndex(0);
       setStudentAnswers({});

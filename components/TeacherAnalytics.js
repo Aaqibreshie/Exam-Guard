@@ -56,6 +56,8 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
 
   if (examStats.length === 0) return null;
 
+  const examNameById = Object.fromEntries(examStats.map((e) => [e.examId || e.name, e.name]));
+
   return (
     <div style={{ marginTop: '32px', marginBottom: '36px' }}>
       <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: '18px' }}>
@@ -80,7 +82,7 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
               <BarChart data={examStats} margin={{ top: 24, right: 16, left: -12, bottom: 22 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                 <XAxis
-                  dataKey="name"
+                  dataKey="examId"
                   stroke="#64748b"
                   fontSize={11}
                   tickLine={false}
@@ -90,7 +92,7 @@ export default function TeacherAnalytics({ examStats = [], questionStats = [] })
                   textAnchor={examStats.length > 5 ? 'end' : 'middle'}
                   height={examStats.length > 5 ? 58 : 34}
                   tickFormatter={(val) => {
-                    const s = String(val || '');
+                    const s = String(examNameById[val] || val || '');
                     return s.length > 13 ? `${s.slice(0, 12)}…` : s;
                   }}
                 />

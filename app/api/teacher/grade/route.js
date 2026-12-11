@@ -109,7 +109,7 @@ export async function POST(request) {
         submission_id,
         question_id: qId,
         student_answer: gradedItem.student_answer || '',
-        is_correct: gradedItem.is_correct ?? null,
+        is_correct: typeof gradedItem.is_correct === 'boolean' ? gradedItem.is_correct : null,
         points_earned: earned
       });
     }

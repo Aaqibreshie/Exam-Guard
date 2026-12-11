@@ -26,17 +26,27 @@ export default function CodeEditor({
   const [activeTab, setActiveTab] = useState('tests'); // 'tests' | 'console'
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const codeRef = useRef(code);
+  const lastEmittedRef = useRef(
+    initialCode !== undefined && initialCode !== null ? initialCode : (starterCode ?? '')
+  );
   codeRef.current = code;
 
-  // Sync internal state if initialCode changes (preserving intentionally cleared "")
+  // Sync internal state only when initialCode changes from outside (never echo back our own keystroke)
   useEffect(() => {
-    if (initialCode !== undefined && initialCode !== null && initialCode !== codeRef.current) {
+    if (
+      initialCode !== undefined &&
+      initialCode !== null &&
+      initialCode !== lastEmittedRef.current &&
+      initialCode !== codeRef.current
+    ) {
+      lastEmittedRef.current = initialCode;
       setCode(initialCode);
     }
   }, [initialCode]);
 
   const handleEditorChange = (value) => {
     const val = value || '';
+    lastEmittedRef.current = val;
     setCode(val);
     if (onChange) onChange(val);
   };
@@ -47,6 +57,7 @@ export default function CodeEditor({
   
   const confirmReset = () => {
     const resetVal = starterCode || '';
+    lastEmittedRef.current = resetVal;
     setCode(resetVal);
     if (onChange) onChange(resetVal);
     setTestResults(null);

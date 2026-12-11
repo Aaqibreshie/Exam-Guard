@@ -478,6 +478,7 @@ export default function Signup() {
                   type="button"
                   onClick={() => {
                     setStep('form');
+                    setOtp(['', '', '', '', '', '']);
                     setError('');
                     setInfoMessage('');
                   }}

@@ -22,19 +22,11 @@ export const metadata = {
     description: 'The ultimate AI-proctored platform for schools and coding bootcamps to host secure, cheat-proof exams.',
     url: 'https://exam-guard-eight.vercel.app',
     siteName: 'ExamGuard',
-    images: [
-      {
-        url: 'https://exam-guard-eight.vercel.app/og-image.jpg', // You can add an actual image later
-        width: 1200,
-        height: 630,
-        alt: 'ExamGuard Dashboard Preview',
-      },
-    ],
     locale: 'en_US',
     type: 'website',
   },
   twitter: {
-    card: 'summary_large_image',
+    card: 'summary',
     title: 'ExamGuard | Secure Online Examinations',
     description: 'The ultimate AI-proctored platform for schools and coding bootcamps to host secure, cheat-proof exams.',
   },

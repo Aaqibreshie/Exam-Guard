@@ -1,20 +1,26 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getAdminClient, getUserRole, isAdminRole, isInstructorRole } from '@/lib/server-auth';
+import { getAdminClient, getUserRole, isAdminRole, isInstructorRole, parseJsonObject } from '@/lib/server-auth';
 
 export async function POST(request) {
+  let adminSupabase = null;
+  let clonedExam = null;
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const adminSupabase = getAdminClient();
+    adminSupabase = getAdminClient();
     const role = await getUserRole(adminSupabase, user);
     if (!isInstructorRole(role)) {
       return NextResponse.json({ error: 'Forbidden: Teachers or admins only' }, { status: 403 });
     }
 
-    const { exam_id } = await request.json();
+    const { body, error: bodyError } = await parseJsonObject(request);
+    if (bodyError) {
+      return NextResponse.json({ error: bodyError }, { status: 400 });
+    }
+    const { exam_id } = body;
     if (!exam_id) {
       return NextResponse.json({ error: 'exam_id is required' }, { status: 400 });
     }
@@ -62,7 +68,7 @@ export async function POST(request) {
       ...(sourceExam.shuffle_options !== undefined ? { shuffle_options: Boolean(sourceExam.shuffle_options) } : {}),
     };
 
-    let clonedExam = null;
+    clonedExam = null;
     const { data: firstTry, error: firstErr } = await adminSupabase
       .from('exams')
       .insert([fullInsert])
@@ -143,6 +149,9 @@ export async function POST(request) {
 
     return NextResponse.json({ exam: clonedExam, questions_cloned: clonedQuestionsCount });
   } catch (err) {
+    if (adminSupabase && clonedExam?.id) {
+      await adminSupabase.from('exams').delete().eq('id', clonedExam.id).catch(() => {});
+    }
     console.error('Exam clone error:', err);
     return NextResponse.json({ error: err.message || 'Failed to duplicate exam' }, { status: 500 });
   }
